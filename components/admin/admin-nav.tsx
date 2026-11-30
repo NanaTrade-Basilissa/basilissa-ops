@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Rocket,
   Megaphone,
+  MessageSquareHeart,
   MessageSquareText,
   Shield,
   Store,
@@ -37,6 +38,8 @@ export type NavLink = {
   icon: LucideIcon;
   exact: boolean;
   permission?: Permission;
+  /** Optional synthetic gate token (e.g. per-user allowlists like Staff Voice). */
+  customGate?: string;
   /** Key into the counts the layout passes to the sidebar, shown as a badge. */
   badge?: NavBadge;
 };
@@ -66,13 +69,16 @@ export const isFolder = (item: NavItem): item is NavFolder => "children" in item
  * the sidebar and the authorization tests share one definition.
  */
 export function visibleNav(permissions: readonly string[], groups: readonly NavGroup[] = NAV_GROUPS): NavGroup[] {
-  const allowed = (permission?: Permission) => !permission || permissions.includes(permission);
+  const allowed = (permission?: Permission, customGate?: string) => {
+    if (customGate && !permissions.includes(customGate)) return false;
+    return !permission || permissions.includes(permission);
+  };
   return groups
     .map((group) => ({
       label: group.label,
       items: group.items.flatMap((item): NavItem[] => {
-        if (!isFolder(item)) return allowed(item.permission) ? [item] : [];
-        const children = item.children.filter((child) => allowed(child.permission));
+        if (!isFolder(item)) return allowed(item.permission, item.customGate) ? [item] : [];
+        const children = item.children.filter((child) => allowed(child.permission, child.customGate));
         return children.length > 0 ? [{ ...item, children }] : [];
       }),
     }))
@@ -157,6 +163,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
           { href: "/admin/feedback/questions", label: "Questions", exact: false, permission: "question:read" },
         ],
       },
+      { href: "/admin/staff-voice", label: "Staff Voice", icon: MessageSquareHeart, exact: false, customGate: "staff_voice:view" },
       { href: "/admin/announcements", label: "Announcements", icon: Megaphone, exact: false, permission: "announcement:read" },
       { href: "/admin/meals", label: "Staff Meals", icon: UtensilsCrossed, exact: false, permission: "meals:read" },
       { href: "/admin/files", label: "Hosted Files", icon: FolderUp, exact: false, permission: "files:read" },

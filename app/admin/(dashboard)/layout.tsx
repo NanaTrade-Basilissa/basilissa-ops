@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { branchScope, heldPermissions, requireAdminShell } from "@/lib/modules/identity/server";
+import { getStaffVoiceAccess } from "@/lib/modules/staff-voice/server";
 import { prisma } from "@/lib/platform/prisma";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
@@ -10,7 +11,11 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
   // enrolment page too, so gating it on MFA would redirect that page to
   // itself. Each page below applies its own permission and MFA check.
   const session = await requireAdminShell();
-  const userPermissions = heldPermissions(session);
+  const basePermissions = heldPermissions(session);
+  const staffVoiceAccess = await getStaffVoiceAccess(session);
+  const userPermissions = staffVoiceAccess.canViewResponses
+    ? [...basePermissions, "staff_voice:view"]
+    : basePermissions;
 
   // Sidebar badge only, not access: the leave page applies its own gate. The
   // count is limited to the branches this person can see, so a branch manager

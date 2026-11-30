@@ -31,6 +31,7 @@ import { StatCard } from "@/components/admin/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { GeneralQrButton } from "@/components/admin/general-qr-button";
+import { StaffVoiceQrButton } from "@/components/admin/staff-voice-qr-button";
 import { getEnv } from "@/lib/platform/env";
 import { cn } from "@/lib/utils";
 
@@ -399,6 +400,7 @@ export default async function OperationsDashboardPage() {
             <Clock className="size-3.5" />
             Live Floor
           </Link>
+          <StaffVoiceQrButton staffVoiceUrl={`${getEnv().NEXT_PUBLIC_APP_URL}/staff-voice`} />
           <GeneralQrButton feedbackUrl={`${getEnv().NEXT_PUBLIC_APP_URL}/feedback`} />
         </div>
       </div>

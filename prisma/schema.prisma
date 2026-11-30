@@ -101,7 +101,8 @@ model User {
   reviewedLeaveRequests LeaveRequest[] @relation("LeaveReviewedBy")
   feedbackRecipients BranchFeedbackRecipient[]
   hostedFiles        HostedFile[] @relation("UserHostedFiles")
-  appReleases        AppRelease[] @relation("UserAppReleases")
+  appReleases             AppRelease[]            @relation("UserAppReleases")
+  employeeFeedbackViewer  EmployeeFeedbackViewer?
 
   @@index([status])
   @@index([customRoleId])
@@ -315,7 +316,8 @@ model Branch {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  submissions FeedbackSubmission[]
+  submissions                 FeedbackSubmission[]
+  employeeFeedbackSubmissions EmployeeFeedbackSubmission[]
   employees   EmployeeBranchAssignment[]
   leaveRequests LeaveRequest[]
   leaveQuotas BranchLeaveQuota[]
@@ -2558,4 +2560,77 @@ model AppRelease {
   @@unique([platform, version])
   @@index([platform, releasedAt])
   @@map("app_releases")
+}
+
+// =============================================================================
+// Employee Feedback ("Basilissa Staff Voice") — Anonymous & Viewer-Allowlisted
+// =============================================================================
+
+enum EmployeeFeedbackQuestionType {
+  RATING
+  TEXT
+}
+
+model EmployeeFeedbackQuestion {
+  id         String                       @id @default(cuid())
+  text       String
+  shortLabel String?
+  type       EmployeeFeedbackQuestionType @default(RATING)
+  order      Int
+  isRequired Boolean      @default(true)
+  isActive   Boolean      @default(true)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  answers EmployeeFeedbackAnswer[]
+
+  @@index([isActive, order])
+  @@map("employee_feedback_questions")
+}
+
+model EmployeeFeedbackSubmission {
+  id              String   @id @default(cuid())
+  submissionToken String   @unique
+  branchId        String?
+  staffRole       String
+  overallScore    Float
+  submittedAt     DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  branch  Branch?                  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  answers EmployeeFeedbackAnswer[]
+
+  @@index([branchId])
+  @@index([staffRole])
+  @@index([submittedAt])
+  @@map("employee_feedback_submissions")
+}
+
+model EmployeeFeedbackAnswer {
+  id           String   @id @default(cuid())
+  submissionId String
+  questionId   String
+  score        Int?
+  textResponse String?
+  createdAt    DateTime @default(now())
+
+  submission EmployeeFeedbackSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  question   EmployeeFeedbackQuestion   @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([submissionId, questionId])
+  @@index([questionId])
+  @@map("employee_feedback_answers")
+}
+
+/// Explicit per-user viewer allowlist for Staff Voice responses.
+/// Only users present here can read anonymous employee feedback responses.
+model EmployeeFeedbackViewer {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  addedBy   String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("employee_feedback_viewers")
 }
