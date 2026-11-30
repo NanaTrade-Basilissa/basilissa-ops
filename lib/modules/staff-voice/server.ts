@@ -65,10 +65,9 @@ export async function getStaffVoiceDashboardData(filters: {
 }) {
   await ensureStaffVoiceQuestionsSeeded();
 
-  const [questions, branches, submissions, viewers, allDashboardUsers, jobTitleRows] = await Promise.all([
+  const [allQuestions, branches, submissions, viewers, allDashboardUsers, jobTitleRows] = await Promise.all([
     prisma.employeeFeedbackQuestion.findMany({
-      where: { isActive: true },
-      orderBy: { order: "asc" },
+      orderBy: [{ order: "asc" }, { createdAt: "asc" }],
     }),
     prisma.branch.findMany({
       where: { isActive: true },
@@ -136,6 +135,8 @@ export async function getStaffVoiceDashboardData(filters: {
         )
       : 0;
 
+  const questions = allQuestions.filter((q) => q.isActive);
+
   // Per-question rating averages
   const ratingQuestions = questions.filter((q) => q.type === "RATING");
   const questionStats = ratingQuestions.map((q) => {
@@ -185,6 +186,7 @@ export async function getStaffVoiceDashboardData(filters: {
 
   return {
     questions,
+    allQuestions,
     branches,
     roles,
     submissions,

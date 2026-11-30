@@ -7,6 +7,8 @@ import {
   Store,
   Lock,
   MessageSquareText,
+  ClipboardCheck,
+  Users,
 } from "lucide-react";
 import { requirePermission } from "@/lib/modules/identity/server";
 import {
@@ -19,9 +21,11 @@ import { PageHeader, PageShell } from "@/components/admin/page-shell";
 import { StatCard } from "@/components/admin/stat-card";
 import { StaffVoiceQrButton } from "@/components/admin/staff-voice-qr-button";
 import { StaffVoiceViewersDialog } from "@/components/admin/staff-voice-viewers-dialog";
+import { StaffVoiceQuestionsBuilder } from "@/components/admin/staff-voice-questions-builder";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -106,7 +110,24 @@ export default async function AdminStaffVoicePage({
         }
       />
 
-      {/* Executive KPIs */}
+      {/* Workspace Tabs matching Assessments & Aptitude Tests */}
+      <Tabs defaultValue="responses">
+        <TabsList
+          variant="line"
+          className="w-full justify-start rounded-none border-b border-border bg-transparent p-0"
+        >
+          <TabsTrigger value="responses" className="gap-1.5">
+            <Users className="size-4" />
+            Responses ({data.stats.totalSubmissions})
+          </TabsTrigger>
+          <TabsTrigger value="questions" className="gap-1.5">
+            <ClipboardCheck className="size-4" />
+            Questions ({data.questions.length})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="responses" className="space-y-6 pt-6">
+          {/* Executive KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
         <StatCard
           label="Total Responses"
@@ -362,6 +383,23 @@ export default async function AdminStaffVoicePage({
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="questions" className="space-y-6 pt-6">
+          <StaffVoiceQuestionsBuilder
+            questions={data.allQuestions.map((q) => ({
+              id: q.id,
+              text: q.text,
+              shortLabel: q.shortLabel,
+              type: q.type,
+              order: q.order,
+              isRequired: q.isRequired,
+              isActive: q.isActive,
+            }))}
+            editable={access.canManageViewers}
+          />
+        </TabsContent>
+      </Tabs>
     </PageShell>
   );
 }
