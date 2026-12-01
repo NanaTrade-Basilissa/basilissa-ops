@@ -105,13 +105,30 @@ export async function getSurveyAccess(
 }
 
 /**
- * Lists all Staff Voice surveys visible to `actor`.
+ * Lists Staff Voice surveys visible to `actor` with search, status filter, and
+ * pagination matching `listAssessmentsPaginated`.
  */
-export async function listStaffVoiceSurveys(actor: Actor) {
+export async function listStaffVoiceSurveysPaginated(
+  actor: Actor,
+  options: {
+    search?: string;
+    status?: "DRAFT" | "PUBLISHED" | "CLOSED";
+    page?: number;
+    pageSize?: number;
+  } = {},
+) {
   await ensureDefaultStaffVoiceSurvey();
 
   const superAdmin = isSuperAdmin(actor);
-  const surveys = await prisma.employeeFeedbackSurvey.findMany({
+  const page = Math.max(1, options.page ?? 1);
+  const pageSize = Math.min(50, Math.max(1, options.pageSize ?? 20));
+  const search = options.search?.trim();
+
+  const all = await prisma.employeeFeedbackSurvey.findMany({
+    where: {
+      ...(options.status ? { status: options.status } : {}),
+      ...(search ? { title: { contains: search, mode: "insensitive" } } : {}),
+    },
     orderBy: { createdAt: "desc" },
     include: {
       viewers: { select: { userId: true } },
@@ -125,10 +142,17 @@ export async function listStaffVoiceSurveys(actor: Actor) {
     },
   });
 
-  return surveys.filter((s) => {
+  const visible = all.filter((s) => {
     if (s.viewers.length === 0) return superAdmin;
     return s.viewers.some((v) => v.userId === actor.userId);
   });
+
+  const total = visible.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const start = (page - 1) * pageSize;
+  const surveys = visible.slice(start, start + pageSize);
+
+  return { surveys, total, totalPages, page, pageSize };
 }
 
 export async function getSurveyWorkspaceData(

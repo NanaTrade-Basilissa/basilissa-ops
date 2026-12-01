@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/platform/prisma";
 import { recordAuditBestEffort } from "@/lib/platform/audit";
+import { formatActorRole } from "./audit";
 import { scoped } from "@/lib/platform/logger";
 import { bumpSessionVersion } from "./session";
 import { RESET_TOKEN_TTL_MS } from "./constants";
@@ -130,7 +131,14 @@ export async function completePasswordReset(
       userId: true,
       expiresAt: true,
       usedAt: true,
-      user: { select: { status: true } },
+      user: {
+        select: {
+          status: true,
+          email: true,
+          roleAssignments: { select: { role: true } },
+          customRole: { select: { name: true } },
+        },
+      },
     },
   });
 
@@ -186,7 +194,14 @@ export async function completePasswordReset(
   await bumpSessionVersion(record.userId);
 
   await recordAuditBestEffort({
-    actor: { userId: record.userId, email: null, role: null },
+    actor: {
+      userId: record.userId,
+      email: record.user.email,
+      role: formatActorRole(
+        record.user.roleAssignments.map((ra) => ra.role),
+        record.user.customRole?.name,
+      ),
+    },
     action: "user.password_reset",
     entityType: "User",
     entityId: record.userId,

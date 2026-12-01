@@ -53,7 +53,7 @@ import {
 } from "./custom-roles";
 import { Role, ScopeType } from "@prisma/client";
 import { formatAccraDateTime } from "@/lib/platform/date";
-import { auditActorFrom } from "./audit";
+import { auditActorFrom, formatActorRole } from "./audit";
 import { revalidatePath } from "next/cache";
 import { recordAuditBestEffort } from "@/lib/platform/audit";
 import { scoped } from "@/lib/platform/logger";
@@ -105,6 +105,7 @@ export async function login(
       passwordHash: true,
       status: true,
       roleAssignments: { select: { role: true } },
+      customRole: { select: { name: true } },
     },
   });
 
@@ -147,17 +148,22 @@ export async function login(
     .update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
     .catch((error) => scoped("identity").error("failed to record lastLoginAt", { error }));
 
+  const roles = user.roleAssignments.map((ra) => ra.role);
+
   // Best-effort: the session already exists and the cookie is already set, so
   // throwing here would report a failed sign-in to someone who is signed in.
   await recordAuditBestEffort({
-    actor: { userId: user.id, email, role: null },
+    actor: {
+      userId: user.id,
+      email,
+      role: formatActorRole(roles, user.customRole?.name),
+    },
     action: "user.signed_in",
     entityType: "User",
     entityId: user.id,
     metadata: mfaBypassedViaTrustedDevice ? { secondFactor: "trusted_device_bypass" } : undefined,
   });
 
-  const roles = user.roleAssignments.map((ra) => ra.role);
   if (!userHasMfa) {
     if (requiresMfa(roles)) {
       redirect("/admin/settings?enrol=required");
@@ -236,12 +242,28 @@ export async function submitMfaChallenge(
     return { error: "Too many attempts. Please try again in a few minutes." };
   }
 
-  const code = String(formData.get("code") ?? "");
-  const result = await verifyMfaChallenge(userId, code, {
-    userId,
-    email: null,
-    role: null,
+  const mfaUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      email: true,
+      roleAssignments: { select: { role: true } },
+      customRole: { select: { name: true } },
+    },
   });
+
+  const mfaActor = {
+    userId,
+    email: mfaUser?.email ?? null,
+    role: mfaUser
+      ? formatActorRole(
+          mfaUser.roleAssignments.map((ra) => ra.role),
+          mfaUser.customRole?.name,
+        )
+      : null,
+  };
+
+  const code = String(formData.get("code") ?? "");
+  const result = await verifyMfaChallenge(userId, code, mfaActor);
 
   if (!result.ok) {
     // One message for a wrong code and for an account that is not enrolled,
@@ -266,7 +288,7 @@ export async function submitMfaChallenge(
     .catch((error) => scoped("identity").error("failed to record lastLoginAt", { error }));
 
   await recordAuditBestEffort({
-    actor: { userId, email: null, role: null },
+    actor: mfaActor,
     action: "user.signed_in",
     entityType: "User",
     entityId: userId,

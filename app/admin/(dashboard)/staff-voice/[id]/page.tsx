@@ -2,14 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowLeft,
   BarChart3,
+  ChevronLeft,
   ClipboardCheck,
   Lock,
   MessageSquareHeart,
   MessageSquareText,
   Settings2,
   Store,
+  Users,
 } from "lucide-react";
 import { requirePermission } from "@/lib/modules/identity/server";
 import {
@@ -18,12 +19,16 @@ import {
 } from "@/lib/modules/staff-voice/server";
 import { getEnv } from "@/lib/platform/env";
 import { DISPLAY_TIMEZONE } from "@/lib/platform/constants";
-import { PageHeader, PageShell } from "@/components/admin/page-shell";
 import { StatCard } from "@/components/admin/stat-card";
+import { DataTablePagination } from "@/components/admin/data-table-pagination";
 import { StaffVoiceQrButton } from "@/components/admin/staff-voice-qr-button";
 import { StaffVoiceViewersDialog } from "@/components/admin/staff-voice-viewers-dialog";
 import { StaffVoiceQuestionsBuilder } from "@/components/admin/staff-voice-questions-builder";
 import { StaffVoiceSurveySettings } from "@/components/admin/staff-voice-survey-settings";
+import {
+  StaffVoiceResponsesTable,
+  type StaffVoiceSubmissionRow,
+} from "@/components/admin/staff-voice-responses-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -31,9 +36,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Staff Voice Workspace",
+  title: "Staff Voice Dashboard",
 };
 export const dynamic = "force-dynamic";
+
+const PAGE_SIZE = 10;
 
 function formatDateTime(d: Date): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -51,7 +58,7 @@ export default async function AdminStaffVoiceWorkspacePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ branchId?: string; role?: string; tab?: string }>;
+  searchParams: Promise<{ branchId?: string; role?: string; tab?: string; page?: string }>;
 }) {
   const { id } = await params;
   const actor = await requirePermission("admin:access");
@@ -59,8 +66,13 @@ export default async function AdminStaffVoiceWorkspacePage({
 
   if (!access.canViewResponses) {
     return (
-      <PageShell>
-        <PageHeader title="Staff Voice" description="Confidential anonymous employee feedback." />
+      <div className="space-y-6">
+        <Link
+          href="/admin/staff-voice"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft className="size-4" /> Back to staff voice
+        </Link>
         <Card className="max-w-lg">
           <CardContent className="p-8 text-center space-y-3">
             <div className="mx-auto flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -72,13 +84,14 @@ export default async function AdminStaffVoiceWorkspacePage({
             </p>
           </CardContent>
         </Card>
-      </PageShell>
+      </div>
     );
   }
 
   const sp = await searchParams;
   const branchId = sp.branchId || undefined;
   const staffRole = sp.role || undefined;
+  const page = Math.max(1, Number(sp.page) || 1);
   const defaultTab = sp.tab === "questions" || sp.tab === "settings" ? sp.tab : "analytics";
 
   const data = await getSurveyWorkspaceData(id, { branchId, staffRole });
@@ -96,59 +109,124 @@ export default async function AdminStaffVoiceWorkspacePage({
       "User",
   }));
 
+  const statusLabel =
+    data.survey.status === "PUBLISHED"
+      ? "Published"
+      : data.survey.status === "CLOSED"
+        ? "Closed"
+        : "Draft";
+
+  // Paginate submissions for DataTable matching AssessmentResponsesTable
+  const totalSubmissions = data.submissions.length;
+  const totalPages = Math.max(1, Math.ceil(totalSubmissions / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageSlice = data.submissions.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const tableRows: StaffVoiceSubmissionRow[] = pageSlice.map((sub) => {
+    const ratingAnswers = sub.answers.filter((a) => a.question.type === "RATING");
+    const textAnswers = sub.answers.filter(
+      (a) => a.question.type === "TEXT" && a.textResponse?.trim(),
+    );
+    return {
+      id: sub.id,
+      branchName: sub.branch?.name ?? "Unspecified Branch",
+      staffRole: sub.staffRole,
+      submittedAt: sub.submittedAt,
+      ratingSummary: ratingAnswers
+        .map((a) => `${a.question.shortLabel || "Q"}: ${a.score}/5`)
+        .join(" · "),
+      commentPreview: textAnswers[0]?.textResponse ?? null,
+      answers: sub.answers.map((a) => ({
+        id: a.id,
+        label: a.question.shortLabel || a.question.text,
+        text: a.question.text,
+        type: a.question.type,
+        score: a.score,
+        textResponse: a.textResponse,
+      })),
+    };
+  });
+
+  function buildPageHref(targetPage: number) {
+    const params = new URLSearchParams();
+    if (branchId) params.set("branchId", branchId);
+    if (staffRole) params.set("role", staffRole);
+    if (targetPage !== 1) params.set("page", String(targetPage));
+    const qs = params.toString();
+    return qs ? `/admin/staff-voice/${id}?${qs}` : `/admin/staff-voice/${id}`;
+  }
+
   return (
-    <PageShell>
-      <div className="mb-2">
-        <Link
-          href="/admin/staff-voice"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ArrowLeft className="size-3.5" />
-          All Staff Voice Surveys
-        </Link>
+    <div className="space-y-6">
+      <Link
+        href="/admin/staff-voice"
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ChevronLeft className="size-4" /> Back to staff voice
+      </Link>
+
+      {/* Persistent header matching Assessments/[id] */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="font-heading text-2xl font-bold text-foreground">
+              {data.survey.title}
+            </h1>
+            <Badge variant={data.survey.status === "PUBLISHED" ? "default" : "outline"}>
+              {statusLabel}
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-2">
+            <span>
+              {data.questions.length} questions · {data.stats.totalSubmissions} responses
+            </span>
+            <span>· 100% anonymous</span>
+            <span>· editable while published</span>
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <StaffVoiceQrButton
+            surveyId={data.survey.id}
+            title={`${data.survey.title} — QR Code`}
+            staffVoiceUrl={staffVoiceUrl}
+          />
+          {access.canManage && (
+            <StaffVoiceViewersDialog
+              surveyId={data.survey.id}
+              users={userOptions}
+              initialViewerIds={data.viewerUserIds}
+            />
+          )}
+        </div>
       </div>
 
-      <PageHeader
-        title={data.survey.title}
-        description={
-          data.survey.description ||
-          "100% anonymous employee feedback. Questions remain editable even after publishing."
-        }
-        actions={
-          <div className="flex items-center gap-2 flex-wrap">
-            <Badge
-              variant="outline"
-              className={cn(
-                "text-xs font-semibold",
-                data.survey.status === "PUBLISHED"
-                  ? "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                  : data.survey.status === "CLOSED"
-                    ? "bg-muted text-muted-foreground"
-                    : "border-amber-500/30 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
-              )}
-            >
-              {data.survey.status === "PUBLISHED"
-                ? "Published"
-                : data.survey.status === "CLOSED"
-                  ? "Closed"
-                  : "Draft"}
-            </Badge>
-            <StaffVoiceQrButton
-              surveyId={data.survey.id}
-              title={`${data.survey.title} — QR Code`}
-              staffVoiceUrl={staffVoiceUrl}
-            />
-            {access.canManage && (
-              <StaffVoiceViewersDialog
-                surveyId={data.survey.id}
-                users={userOptions}
-                initialViewerIds={data.viewerUserIds}
-              />
-            )}
-          </div>
-        }
-      />
+      {/* Top 4 KPI StatCards matching Assessments/[id] */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Responses"
+          value={data.stats.totalSubmissions}
+          icon={MessageSquareHeart}
+          tone="good"
+        />
+        <StatCard
+          label="Active questions"
+          value={data.questions.length}
+          icon={ClipboardCheck}
+        />
+        <StatCard
+          label="Branches represented"
+          value={data.stats.branchesRepresented}
+          icon={Store}
+        />
+        <StatCard
+          label="Written comments"
+          value={data.stats.writtenCount}
+          icon={MessageSquareText}
+        />
+      </div>
 
+      {/* Workspace Tabs matching AssessmentWorkspace */}
       <Tabs defaultValue={defaultTab}>
         <TabsList
           variant="line"
@@ -156,11 +234,11 @@ export default async function AdminStaffVoiceWorkspacePage({
         >
           <TabsTrigger value="analytics" className="gap-1.5">
             <BarChart3 className="size-4" />
-            Analytics &amp; Responses ({data.stats.totalSubmissions})
+            Analytics &amp; Responses
           </TabsTrigger>
           <TabsTrigger value="questions" className="gap-1.5">
             <ClipboardCheck className="size-4" />
-            Questions ({data.questions.length})
+            Questions
           </TabsTrigger>
           <TabsTrigger value="settings" className="gap-1.5">
             <Settings2 className="size-4" />
@@ -168,89 +246,57 @@ export default async function AdminStaffVoiceWorkspacePage({
           </TabsTrigger>
         </TabsList>
 
-        {/* TAB 1: PER-QUESTION ANALYTICS & RESPONSES */}
+        {/* TAB 1: ANALYTICS & RESPONSES */}
         <TabsContent value="analytics" className="space-y-6 pt-6">
-          {/* Filter bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
-              <StatCard
-                label="Total Responses"
-                value={String(data.stats.totalSubmissions)}
-                subtext="100% anonymous"
-                icon={MessageSquareHeart}
-                tone="info"
-              />
-              <StatCard
-                label="Branches Represented"
-                value={String(data.stats.branchesRepresented)}
-                subtext={`Across ${data.branches.length} active branches`}
-                icon={Store}
-                tone="default"
-              />
-              <StatCard
-                label="Written Comments"
-                value={String(data.stats.writtenCount)}
-                subtext="Responses with open text"
-                icon={MessageSquareText}
-                tone="default"
-              />
-            </div>
+          {/* Filter controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              Per-question breakdown and anonymous submissions for this survey.
+            </p>
+            <form method="GET" className="flex items-center gap-2 flex-wrap">
+              <select
+                name="branchId"
+                defaultValue={branchId ?? ""}
+                className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="">All branches</option>
+                {data.branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                name="role"
+                defaultValue={staffRole ?? ""}
+                className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="">All roles</option>
+                {data.roles.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-9 text-xs")}
+              >
+                Filter
+              </button>
+              {(branchId || staffRole) && (
+                <Link
+                  href={`/admin/staff-voice/${data.survey.id}`}
+                  className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-9 text-xs")}
+                >
+                  Reset
+                </Link>
+              )}
+            </form>
           </div>
-
-          <Card>
-            <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <p className="text-xs font-medium text-muted-foreground">
-                Filter analytics &amp; responses for this survey:
-              </p>
-              <form method="GET" className="flex items-center gap-2 flex-wrap">
-                <select
-                  name="branchId"
-                  defaultValue={branchId ?? ""}
-                  className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
-                >
-                  <option value="">All branches</option>
-                  {data.branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  name="role"
-                  defaultValue={staffRole ?? ""}
-                  className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
-                >
-                  <option value="">All roles</option>
-                  {data.roles.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="submit"
-                  className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-8 text-xs")}
-                >
-                  Apply Filter
-                </button>
-                {(branchId || staffRole) && (
-                  <Link
-                    href={`/admin/staff-voice/${data.survey.id}`}
-                    className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-8 text-xs")}
-                  >
-                    Reset
-                  </Link>
-                )}
-              </form>
-            </CardContent>
-          </Card>
 
           {/* Per-Question Analytics Cards */}
           <div className="space-y-4">
-            <h2 className="font-heading text-sm font-semibold text-foreground">
-              Question-by-Question Analytics
-            </h2>
-
             {data.questionAnalytics.length === 0 ? (
               <Card>
                 <CardContent className="py-10 text-center text-xs text-muted-foreground">
@@ -305,7 +351,7 @@ export default async function AdminStaffVoiceWorkspacePage({
                                 className="grid grid-cols-[44px_1fr_72px] items-center gap-3 text-xs"
                               >
                                 <span className="font-medium text-muted-foreground tabular-nums">
-                                  {rating} {rating === 5 ? "★" : rating === 1 ? "· Low" : ""}
+                                  {rating}
                                 </span>
                                 <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
                                   <div
@@ -331,7 +377,7 @@ export default async function AdminStaffVoiceWorkspacePage({
                     ) : qa.writtenReplies.length === 0 ? (
                       <p className="text-xs text-muted-foreground">No written replies yet.</p>
                     ) : (
-                      <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                      <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
                         {qa.writtenReplies.map((r) => (
                           <div
                             key={r.id}
@@ -357,90 +403,48 @@ export default async function AdminStaffVoiceWorkspacePage({
             )}
           </div>
 
-          {/* Individual Anonymous Submissions */}
+          {/* Paginated Responses DataTable matching AssessmentResponsesTable */}
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold">
-                All Anonymous Submissions ({data.submissions.length})
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Individual anonymous replies for this survey (no names or exam scores).
-              </CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between pb-3">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Users className="size-4" />
+                  Anonymous responses
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Click any row to inspect the full anonymous submission.
+                </CardDescription>
+              </div>
+              {data.survey.status === "PUBLISHED" && (
+                <Badge variant="outline" className="text-xs gap-1.5 py-1">
+                  <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Public link active
+                </Badge>
+              )}
             </CardHeader>
-            <CardContent className="pt-0 pb-5">
-              {data.submissions.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border/70 bg-muted/20 py-10 px-4 text-center space-y-1.5">
-                  <p className="text-sm font-semibold text-foreground">No responses yet</p>
-                  <p className="text-xs text-muted-foreground">
-                    Share the <strong>Staff Voice QR</strong> above to start collecting responses.
-                  </p>
-                </div>
+            <CardContent className="space-y-4">
+              {tableRows.length === 0 ? (
+                <p className="py-8 text-center text-xs text-muted-foreground">
+                  No responses yet. Share the Staff Voice QR code to start collecting feedback.
+                </p>
               ) : (
-                <div className="space-y-3">
-                  {data.submissions.map((sub) => {
-                    const ratingAnswers = sub.answers.filter((a) => a.question.type === "RATING");
-                    const textAnswers = sub.answers.filter(
-                      (a) => a.question.type === "TEXT" && a.textResponse?.trim(),
-                    );
-                    return (
-                      <div
-                        key={sub.id}
-                        className="rounded-lg border border-border bg-card p-4 space-y-3"
-                      >
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge variant="outline" className="text-xs font-semibold">
-                            {sub.branch?.name ?? "Unspecified Branch"}
-                          </Badge>
-                          <Badge variant="secondary" className="text-xs">
-                            {sub.staffRole}
-                          </Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {formatDateTime(sub.submittedAt)}
-                          </span>
-                        </div>
-
-                        {ratingAnswers.length > 0 && (
-                          <div className="flex flex-wrap gap-2">
-                            {ratingAnswers.map((a) => (
-                              <div
-                                key={a.id}
-                                className="rounded-md bg-muted/50 px-2.5 py-1 text-[11px] flex items-center gap-1.5"
-                              >
-                                <span className="text-muted-foreground">
-                                  {a.question.shortLabel || a.question.text}:
-                                </span>
-                                <span className="font-bold text-foreground tabular-nums">
-                                  {a.score}/5
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {textAnswers.length > 0 && (
-                          <div className="space-y-2 pt-2 border-t border-border/40">
-                            {textAnswers.map((a) => (
-                              <div key={a.id} className="space-y-0.5">
-                                <p className="text-[11px] font-semibold text-muted-foreground">
-                                  {a.question.shortLabel || a.question.text}
-                                </p>
-                                <p className="text-xs text-foreground whitespace-pre-wrap leading-relaxed">
-                                  {a.textResponse}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                <>
+                  <StaffVoiceResponsesTable submissions={tableRows} />
+                  <DataTablePagination
+                    page={safePage}
+                    totalPages={totalPages}
+                    total={totalSubmissions}
+                    pageSize={PAGE_SIZE}
+                    buildHref={buildPageHref}
+                    alwaysShow
+                  />
+                </>
               )}
             </CardContent>
           </Card>
         </TabsContent>
 
-        {/* TAB 2: QUESTIONS (Always editable even when Published!) */}
+        {/* TAB 2: QUESTIONS */}
         <TabsContent value="questions" className="space-y-6 pt-6">
           <StaffVoiceQuestionsBuilder
             surveyId={data.survey.id}
@@ -468,6 +472,6 @@ export default async function AdminStaffVoiceWorkspacePage({
           />
         </TabsContent>
       </Tabs>
-    </PageShell>
+    </div>
   );
 }

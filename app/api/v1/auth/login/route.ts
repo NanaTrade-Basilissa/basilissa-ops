@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/platform/prisma";
 import { rateLimit, getClientIp } from "@/lib/platform/rate-limit";
 import { recordAuditBestEffort } from "@/lib/platform/audit";
+import { formatActorRole } from "@/lib/modules/identity/audit";
 import { scoped } from "@/lib/platform/logger";
 import { apiLoginSchema } from "@/lib/modules/identity/validation";
 import {
@@ -165,7 +166,14 @@ export async function POST(request: NextRequest) {
     .catch((error) => log.error("failed to record lastLoginAt", { error }));
 
   await recordAuditBestEffort({
-    actor: { userId: user.id, email: user.email, role: null },
+    actor: {
+      userId: user.id,
+      email: user.email,
+      role: formatActorRole(
+        user.roleAssignments.map((ra) => ra.role),
+        user.customRole?.name,
+      ),
+    },
     action: "user.signed_in",
     entityType: "User",
     entityId: user.id,

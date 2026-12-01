@@ -65,10 +65,14 @@ export function StaffVoiceCreateDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button type="button" size="sm" />}>
-        <Plus className="size-4" />
-        New Survey
-      </DialogTrigger>
+      <DialogTrigger
+        render={
+          <Button type="button" size="sm" className="h-9 gap-1.5 text-xs">
+            <Plus className="size-4" />
+            <span className="hidden sm:inline">New survey</span>
+          </Button>
+        }
+      />
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Create Employee Feedback Survey</DialogTitle>
