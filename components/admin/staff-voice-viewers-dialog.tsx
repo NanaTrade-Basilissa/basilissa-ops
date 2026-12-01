@@ -23,9 +23,11 @@ type DashboardUserOption = {
 };
 
 export function StaffVoiceViewersDialog({
+  surveyId,
   users,
   initialViewerIds,
 }: {
+  surveyId: string;
   users: DashboardUserOption[];
   initialViewerIds: string[];
 }) {
@@ -46,7 +48,7 @@ export function StaffVoiceViewersDialog({
       const res = await fetch("/api/admin/staff-voice/viewers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userIds: selected }),
+        body: JSON.stringify({ surveyId, userIds: selected }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.ok) {

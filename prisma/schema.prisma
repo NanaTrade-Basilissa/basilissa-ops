@@ -101,8 +101,8 @@ model User {
   reviewedLeaveRequests LeaveRequest[] @relation("LeaveReviewedBy")
   feedbackRecipients BranchFeedbackRecipient[]
   hostedFiles        HostedFile[] @relation("UserHostedFiles")
-  appReleases             AppRelease[]            @relation("UserAppReleases")
-  employeeFeedbackViewer  EmployeeFeedbackViewer?
+  appReleases             AppRelease[]             @relation("UserAppReleases")
+  employeeFeedbackViewers EmployeeFeedbackViewer[]
 
   @@index([status])
   @@index([customRoleId])
@@ -2571,25 +2571,54 @@ enum EmployeeFeedbackQuestionType {
   TEXT
 }
 
+enum EmployeeFeedbackSurveyStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+model EmployeeFeedbackSurvey {
+  id          String                       @id @default(cuid())
+  slug        String                       @unique
+  title       String
+  description String?
+  status      EmployeeFeedbackSurveyStatus @default(DRAFT)
+  createdBy   String?
+  publishedAt DateTime?
+  closedAt    DateTime?
+  createdAt   DateTime                     @default(now())
+  updatedAt   DateTime                     @updatedAt
+
+  questions   EmployeeFeedbackQuestion[]
+  submissions EmployeeFeedbackSubmission[]
+  viewers     EmployeeFeedbackViewer[]
+
+  @@index([status, createdAt])
+  @@map("employee_feedback_surveys")
+}
+
 model EmployeeFeedbackQuestion {
   id         String                       @id @default(cuid())
+  surveyId   String
   text       String
   shortLabel String?
   type       EmployeeFeedbackQuestionType @default(RATING)
   order      Int
-  isRequired Boolean      @default(true)
-  isActive   Boolean      @default(true)
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
+  isRequired Boolean                      @default(true)
+  isActive   Boolean                      @default(true)
+  createdAt  DateTime                     @default(now())
+  updatedAt  DateTime                     @updatedAt
 
+  survey  EmployeeFeedbackSurvey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   answers EmployeeFeedbackAnswer[]
 
-  @@index([isActive, order])
+  @@index([surveyId, isActive, order])
   @@map("employee_feedback_questions")
 }
 
 model EmployeeFeedbackSubmission {
   id              String   @id @default(cuid())
+  surveyId        String
   submissionToken String   @unique
   branchId        String?
   staffRole       String
@@ -2597,9 +2626,11 @@ model EmployeeFeedbackSubmission {
   submittedAt     DateTime @default(now())
   createdAt       DateTime @default(now())
 
+  survey  EmployeeFeedbackSurvey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   branch  Branch?                  @relation(fields: [branchId], references: [id], onDelete: SetNull)
   answers EmployeeFeedbackAnswer[]
 
+  @@index([surveyId, submittedAt])
   @@index([branchId])
   @@index([staffRole])
   @@index([submittedAt])
@@ -2622,15 +2653,19 @@ model EmployeeFeedbackAnswer {
   @@map("employee_feedback_answers")
 }
 
-/// Explicit per-user viewer allowlist for Staff Voice responses.
-/// Only users present here can read anonymous employee feedback responses.
+/// Explicit per-user viewer allowlist per Staff Voice survey.
+/// Only users present here can read anonymous employee feedback responses for that survey.
 model EmployeeFeedbackViewer {
   id        String   @id @default(cuid())
-  userId    String   @unique
+  surveyId  String
+  userId    String
   addedBy   String?
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  survey EmployeeFeedbackSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  user   User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([surveyId, userId])
+  @@index([userId])
   @@map("employee_feedback_viewers")
 }

@@ -37,9 +37,11 @@ export type StaffVoiceQuestionRow = {
 };
 
 export function StaffVoiceQuestionsBuilder({
+  surveyId,
   questions,
   editable,
 }: {
+  surveyId: string;
   questions: StaffVoiceQuestionRow[];
   editable: boolean;
 }) {
@@ -81,6 +83,7 @@ export function StaffVoiceQuestionsBuilder({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          surveyId,
           text: newText.trim(),
           shortLabel: newShortLabel.trim() || null,
           type: newType,

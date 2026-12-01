@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/platform/prisma";
 
 const SubmitSchema = z.object({
+  surveyId: z.string().min(1),
   submissionToken: z.string().min(8).max(128),
   branchId: z.string().min(1),
   staffRole: z.string().trim().min(1).max(120),
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { submissionToken, branchId, staffRole, answers } = parsed.data;
+  const { surveyId, submissionToken, branchId, staffRole, answers } = parsed.data;
 
   // Idempotency check
   const existing = await prisma.employeeFeedbackSubmission.findUnique({
@@ -44,14 +45,25 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true, id: existing.id, duplicate: true });
   }
 
-  // Validate branch & active questions
-  const [branch, activeQuestions] = await Promise.all([
+  // Validate survey is PUBLISHED, branch is active, and load this survey's active questions
+  const [survey, branch, activeQuestions] = await Promise.all([
+    prisma.employeeFeedbackSurvey.findUnique({
+      where: { id: surveyId },
+      select: { id: true, status: true },
+    }),
     prisma.branch.findFirst({ where: { id: branchId, isActive: true }, select: { id: true } }),
     prisma.employeeFeedbackQuestion.findMany({
-      where: { isActive: true },
+      where: { surveyId, isActive: true },
       select: { id: true, type: true, isRequired: true },
     }),
   ]);
+
+  if (!survey || survey.status !== "PUBLISHED") {
+    return NextResponse.json(
+      { ok: false, error: "This feedback survey is no longer accepting responses." },
+      { status: 400 },
+    );
+  }
 
   if (!branch) {
     return NextResponse.json({ ok: false, error: "Selected branch was not found." }, { status: 400 });
@@ -60,7 +72,6 @@ export async function POST(request: NextRequest) {
   const questionMap = new Map(activeQuestions.map((q) => [q.id, q]));
   const answerMap = new Map(answers.map((a) => [a.questionId, a]));
 
-  // Verify all required questions are answered
   for (const q of activeQuestions) {
     if (!q.isRequired) continue;
     const ans = answerMap.get(q.id);
@@ -108,6 +119,7 @@ export async function POST(request: NextRequest) {
 
   const created = await prisma.employeeFeedbackSubmission.create({
     data: {
+      surveyId: survey.id,
       submissionToken,
       branchId: branch.id,
       staffRole,

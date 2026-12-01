@@ -13,7 +13,22 @@ import {
 import { CopyLinkButton } from "@/components/admin/copy-link-button";
 import { cn } from "@/lib/utils";
 
-export function StaffVoiceQrButton({ staffVoiceUrl }: { staffVoiceUrl: string }) {
+export function StaffVoiceQrButton({
+  staffVoiceUrl,
+  surveyId,
+  title = "Basilissa Staff Voice QR Code",
+}: {
+  staffVoiceUrl: string;
+  surveyId?: string;
+  title?: string;
+}) {
+  const qrSrc = surveyId
+    ? `/api/admin/staff-voice/qr?surveyId=${encodeURIComponent(surveyId)}`
+    : "/api/admin/staff-voice/qr";
+  const downloadHref = surveyId
+    ? `/api/admin/staff-voice/qr?surveyId=${encodeURIComponent(surveyId)}&download=1`
+    : "/api/admin/staff-voice/qr?download=1";
+
   return (
     <Dialog>
       <DialogTrigger render={<Button type="button" variant="outline" size="sm" />}>
@@ -21,7 +36,7 @@ export function StaffVoiceQrButton({ staffVoiceUrl }: { staffVoiceUrl: string })
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Basilissa Staff Voice QR Code</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             Share or print this QR code for staff to submit 100% anonymous employee feedback.
           </DialogDescription>
@@ -30,15 +45,15 @@ export function StaffVoiceQrButton({ staffVoiceUrl }: { staffVoiceUrl: string })
           <div className="overflow-hidden rounded-lg border border-border bg-white p-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- dynamically generated PNG */}
             <img
-              src="/api/admin/staff-voice/qr"
-              alt="QR code for Basilissa Staff Voice anonymous feedback"
+              src={qrSrc}
+              alt={`QR code for ${title}`}
               width={210}
               height={210}
             />
           </div>
           <CopyLinkButton url={staffVoiceUrl} />
           <a
-            href="/api/admin/staff-voice/qr?download=1"
+            href={downloadHref}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full")}
           >
             <Download className="size-4" /> Download QR PNG

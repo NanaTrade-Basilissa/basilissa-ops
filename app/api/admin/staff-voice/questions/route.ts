@@ -2,10 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/platform/prisma";
 import { requirePermission } from "@/lib/modules/identity/server";
-import { getStaffVoiceAccess } from "@/lib/modules/staff-voice/server";
+import { getSurveyAccess } from "@/lib/modules/staff-voice/server";
 import { recordAudit } from "@/lib/platform/audit";
 
 const CreateQuestionSchema = z.object({
+  surveyId: z.string().min(1),
   text: z.string().trim().min(3).max(500),
   shortLabel: z.string().trim().max(60).optional().nullable(),
   type: z.enum(["RATING", "TEXT"]).default("RATING"),
@@ -22,20 +23,8 @@ const UpdateQuestionSchema = z.object({
   move: z.enum(["up", "down"]).optional(),
 });
 
-async function requireStaffVoiceManager() {
-  const actor = await requirePermission("admin:access");
-  const access = await getStaffVoiceAccess(actor);
-  if (!access.canManageViewers) {
-    return null;
-  }
-  return actor;
-}
-
 export async function POST(request: NextRequest) {
-  const actor = await requireStaffVoiceManager();
-  if (!actor) {
-    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
-  }
+  const actor = await requirePermission("admin:access");
 
   let body: unknown;
   try {
@@ -52,13 +41,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const access = await getSurveyAccess(actor, parsed.data.surveyId);
+  if (!access.canManage) {
+    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+  }
+
   const maxOrder = await prisma.employeeFeedbackQuestion.aggregate({
+    where: { surveyId: parsed.data.surveyId },
     _max: { order: true },
   });
   const nextOrder = (maxOrder._max.order ?? 0) + 1;
 
   const created = await prisma.employeeFeedbackQuestion.create({
     data: {
+      surveyId: parsed.data.surveyId,
       text: parsed.data.text,
       shortLabel: parsed.data.shortLabel?.trim() || null,
       type: parsed.data.type,
@@ -73,17 +69,14 @@ export async function POST(request: NextRequest) {
     action: "staff_voice.question_created",
     entityType: "EmployeeFeedbackQuestion",
     entityId: created.id,
-    metadata: { text: created.text, type: created.type, order: created.order },
+    metadata: { surveyId: created.surveyId, text: created.text, type: created.type },
   });
 
   return NextResponse.json({ ok: true, question: created });
 }
 
 export async function PATCH(request: NextRequest) {
-  const actor = await requireStaffVoiceManager();
-  if (!actor) {
-    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
-  }
+  const actor = await requirePermission("admin:access");
 
   let body: unknown;
   try {
@@ -98,19 +91,28 @@ export async function PATCH(request: NextRequest) {
   }
 
   const { id, move, text, shortLabel, type, isRequired, isActive } = parsed.data;
+  const existing = await prisma.employeeFeedbackQuestion.findUnique({
+    where: { id },
+    select: { id: true, surveyId: true },
+  });
+  if (!existing) {
+    return NextResponse.json({ ok: false, error: "Question not found." }, { status: 404 });
+  }
 
-  // Handle reorder swap
+  const access = await getSurveyAccess(actor, existing.surveyId);
+  if (!access.canManage) {
+    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+  }
+
   if (move) {
     const all = await prisma.employeeFeedbackQuestion.findMany({
+      where: { surveyId: existing.surveyId },
       orderBy: [{ order: "asc" }, { createdAt: "asc" }],
       select: { id: true, order: true },
     });
     const idx = all.findIndex((q) => q.id === id);
-    if (idx === -1) {
-      return NextResponse.json({ ok: false, error: "Question not found." }, { status: 404 });
-    }
     const swapIdx = move === "up" ? idx - 1 : idx + 1;
-    if (swapIdx >= 0 && swapIdx < all.length) {
+    if (idx >= 0 && swapIdx >= 0 && swapIdx < all.length) {
       const current = all[idx];
       const target = all[swapIdx];
       await prisma.$transaction([
@@ -143,21 +145,31 @@ export async function PATCH(request: NextRequest) {
     action: "staff_voice.question_updated",
     entityType: "EmployeeFeedbackQuestion",
     entityId: updated.id,
-    metadata: { text: updated.text, type: updated.type, isActive: updated.isActive },
+    metadata: { surveyId: updated.surveyId, text: updated.text, isActive: updated.isActive },
   });
 
   return NextResponse.json({ ok: true, question: updated });
 }
 
 export async function DELETE(request: NextRequest) {
-  const actor = await requireStaffVoiceManager();
-  if (!actor) {
-    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
-  }
+  const actor = await requirePermission("admin:access");
 
   const id = request.nextUrl.searchParams.get("id");
   if (!id) {
     return NextResponse.json({ ok: false, error: "Question id is required." }, { status: 400 });
+  }
+
+  const existing = await prisma.employeeFeedbackQuestion.findUnique({
+    where: { id },
+    select: { id: true, surveyId: true },
+  });
+  if (!existing) {
+    return NextResponse.json({ ok: false, error: "Question not found." }, { status: 404 });
+  }
+
+  const access = await getSurveyAccess(actor, existing.surveyId);
+  if (!access.canManage) {
+    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
   }
 
   const answerCount = await prisma.employeeFeedbackAnswer.count({
@@ -165,7 +177,6 @@ export async function DELETE(request: NextRequest) {
   });
 
   if (answerCount > 0) {
-    // Preserve historical answers by archiving instead of deleting
     await prisma.employeeFeedbackQuestion.update({
       where: { id },
       data: { isActive: false },
@@ -181,7 +192,7 @@ export async function DELETE(request: NextRequest) {
     action: answerCount > 0 ? "staff_voice.question_archived" : "staff_voice.question_deleted",
     entityType: "EmployeeFeedbackQuestion",
     entityId: id,
-    metadata: { answerCount },
+    metadata: { surveyId: existing.surveyId, answerCount },
   });
 
   return NextResponse.json({ ok: true, archived: answerCount > 0 });

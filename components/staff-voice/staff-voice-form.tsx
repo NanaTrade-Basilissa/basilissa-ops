@@ -30,10 +30,12 @@ function createToken(): string {
 }
 
 export function StaffVoiceForm({
+  surveyId,
   branches,
   roles,
   questions,
 }: {
+  surveyId: string;
   branches: BranchItem[];
   roles: string[];
   questions: QuestionItem[];
@@ -105,6 +107,7 @@ export function StaffVoiceForm({
     setSubmitting(true);
     try {
       const payload = {
+        surveyId,
         submissionToken: tokenRef.current,
         branchId,
         staffRole,

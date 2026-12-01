@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { branchScope, heldPermissions, requireAdminShell } from "@/lib/modules/identity/server";
-import { getStaffVoiceAccess } from "@/lib/modules/staff-voice/server";
+import { canAccessStaffVoiceSection } from "@/lib/modules/staff-voice/server";
 import { prisma } from "@/lib/platform/prisma";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
@@ -12,8 +12,8 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
   // itself. Each page below applies its own permission and MFA check.
   const session = await requireAdminShell();
   const basePermissions = heldPermissions(session);
-  const staffVoiceAccess = await getStaffVoiceAccess(session);
-  const userPermissions = staffVoiceAccess.canViewResponses
+  const canSeeStaffVoice = await canAccessStaffVoiceSection(session);
+  const userPermissions = canSeeStaffVoice
     ? [...basePermissions, "staff_voice:view"]
     : basePermissions;
 
