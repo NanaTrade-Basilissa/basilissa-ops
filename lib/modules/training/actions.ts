@@ -33,6 +33,11 @@ export async function createCourseAction(formData: FormData): Promise<ActionResp
     const quizAssessmentId = String(formData.get("quizAssessmentId") ?? "").trim() || null;
     const passScorePercentRaw = formData.get("passScorePercent");
     const passScorePercent = passScorePercentRaw ? parseInt(String(passScorePercentRaw), 10) : 80;
+    const maxQuizAttemptsRaw = formData.get("maxQuizAttempts");
+    const maxQuizAttempts = maxQuizAttemptsRaw !== null && maxQuizAttemptsRaw !== "" ? Math.max(0, parseInt(String(maxQuizAttemptsRaw), 10) || 0) : 3;
+    const quizCooldownHoursRaw = formData.get("quizCooldownHours");
+    const quizCooldownHours = quizCooldownHoursRaw !== null && quizCooldownHoursRaw !== "" ? Math.max(0, parseInt(String(quizCooldownHoursRaw), 10) || 0) : 24;
+    const requireMaterialsReviewOnFail = formData.get("requireMaterialsReviewOnFail") !== "false";
 
     if (!title) {
       return { success: false, error: "Course title is required." };
@@ -66,6 +71,9 @@ export async function createCourseAction(formData: FormData): Promise<ActionResp
         coverImageUrl,
         quizAssessmentId,
         passScorePercent,
+        maxQuizAttempts,
+        quizCooldownHours,
+        requireMaterialsReviewOnFail,
         createdById: actor.userId,
       },
       select: { id: true },
@@ -107,6 +115,11 @@ export async function updateCourseAction(courseId: string, formData: FormData): 
     const quizAssessmentId = String(formData.get("quizAssessmentId") ?? "").trim() || null;
     const passScorePercentRaw = formData.get("passScorePercent");
     const passScorePercent = passScorePercentRaw ? parseInt(String(passScorePercentRaw), 10) : 80;
+    const maxQuizAttemptsRaw = formData.get("maxQuizAttempts");
+    const maxQuizAttempts = maxQuizAttemptsRaw !== null && maxQuizAttemptsRaw !== "" ? Math.max(0, parseInt(String(maxQuizAttemptsRaw), 10) || 0) : 3;
+    const quizCooldownHoursRaw = formData.get("quizCooldownHours");
+    const quizCooldownHours = quizCooldownHoursRaw !== null && quizCooldownHoursRaw !== "" ? Math.max(0, parseInt(String(quizCooldownHoursRaw), 10) || 0) : 24;
+    const requireMaterialsReviewOnFail = formData.get("requireMaterialsReviewOnFail") !== "false";
 
     if (!title) {
       return { success: false, error: "Course title is required." };
@@ -146,6 +159,9 @@ export async function updateCourseAction(courseId: string, formData: FormData): 
         coverImageUrl,
         quizAssessmentId,
         passScorePercent,
+        maxQuizAttempts,
+        quizCooldownHours,
+        requireMaterialsReviewOnFail,
       },
     });
 
@@ -534,6 +550,76 @@ export async function assignCourseEmployeesAction({
   } catch (error) {
     console.error("assignCourseEmployeesAction error:", error);
     return { success: false, error: error instanceof Error ? error.message : "Failed to assign employees" };
+  }
+}
+
+/**
+ * Supervisor / HR action to reset a locked or failed employee's quiz attempts
+ * and clear their cooldown so they can retry the course quiz.
+ */
+export async function resetTrainingQuizAttemptsAction(
+  assignmentId: string,
+): Promise<ActionResponse> {
+  try {
+    const actor = await requirePermission("training:assign");
+    if (!actor) return { success: false, error: "Unauthorized" };
+
+    const assignment = await prisma.trainingAssignment.findUnique({
+      where: { id: assignmentId },
+      include: {
+        employee: { select: { firstName: true, lastName: true, employeeCode: true } },
+        course: { select: { id: true, title: true } },
+      },
+    });
+
+    if (!assignment) {
+      return { success: false, error: "Training assignment not found." };
+    }
+
+    const now = new Date();
+    await prisma.trainingAssignment.update({
+      where: { id: assignmentId },
+      data: {
+        quizAttemptsCount: 0,
+        lastQuizFailedAt: null,
+        nextQuizAllowedAt: null,
+        quizLockedAt: null,
+        quizAttemptToken: null,
+        quizResetAt: now,
+        quizResetById: actor.userId,
+      },
+    });
+
+    await recordAudit({
+      actor: auditActorFrom(actor),
+      action: "training.quiz_attempts_reset",
+      entityType: "TrainingAssignment",
+      entityId: assignmentId,
+      before: {
+        quizAttemptsCount: assignment.quizAttemptsCount,
+        quizLockedAt: assignment.quizLockedAt,
+        nextQuizAllowedAt: assignment.nextQuizAllowedAt,
+      },
+      after: {
+        quizAttemptsCount: 0,
+        quizLockedAt: null,
+        nextQuizAllowedAt: null,
+        employee: `${assignment.employee.firstName} ${assignment.employee.lastName} (${assignment.employee.employeeCode})`,
+        courseTitle: assignment.course.title,
+      },
+    });
+
+    revalidatePath(`/admin/training/${assignment.course.id}`);
+    return {
+      success: true,
+      message: `Quiz attempts reset for ${assignment.employee.firstName} ${assignment.employee.lastName}.`,
+    };
+  } catch (error) {
+    console.error("resetTrainingQuizAttemptsAction error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to reset quiz attempts",
+    };
   }
 }
 

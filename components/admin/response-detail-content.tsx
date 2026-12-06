@@ -1,5 +1,6 @@
-import { Check, TriangleAlert, X } from "lucide-react";
+import { Check, ShieldAlert, TriangleAlert, X } from "lucide-react";
 import type { getResponseDetail } from "@/lib/modules/assessments/server";
+import { parseIntegrityEvents } from "@/lib/modules/assessments/exam-utils";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,6 +21,9 @@ export function ResponseDetailContent({
       ? Math.round((response.scoredPoints! / response.maxPoints!) * 100)
       : null;
   const passMark = response.invitation.assessment.passMarkPercent;
+  const integrityEvents = parseIntegrityEvents(response.integrityEvents);
+  const appSwitches = integrityEvents.filter((e) => e.type === "APP_SWITCH");
+  const screenshots = integrityEvents.filter((e) => e.type === "SCREENSHOT_DETECTED");
 
   return (
     <div className="space-y-6">
@@ -46,6 +50,51 @@ export function ResponseDetailContent({
             valid, so the answers were recorded. Worth asking about before using this result.
           </AlertDescription>
         </Alert>
+      )}
+
+      {(integrityEvents.length > 0 || response.autoSubmitReason) && (
+        <Card className="border-amber-500/40 bg-amber-500/5">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ShieldAlert className="size-4 text-amber-600" />
+              Integrity &amp; App Switch Log
+            </CardTitle>
+            <CardDescription className="text-xs">
+              {appSwitches.length} app/tab {appSwitches.length === 1 ? "switch" : "switches"}
+              {screenshots.length > 0
+                ? ` · ${screenshots.length} screenshot ${screenshots.length === 1 ? "event" : "events"}`
+                : ""}
+              {response.autoSubmitReason === "APP_SWITCH_LIMIT"
+                ? " · Auto-submitted on 2nd switch"
+                : response.autoSubmitReason === "TIME_EXPIRED"
+                  ? " · Auto-submitted when timer ended"
+                  : ""}
+            </CardDescription>
+          </CardHeader>
+          {integrityEvents.length > 0 && (
+            <CardContent className="space-y-1.5 text-xs">
+              {integrityEvents.map((ev, idx) => (
+                <div
+                  key={`${ev.leftAt}-${idx}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-background/80 px-3 py-2"
+                >
+                  <span className="font-medium text-foreground">
+                    {ev.type === "SCREENSHOT_DETECTED"
+                      ? "Screenshot detected"
+                      : `App switch #${idx + 1}`}
+                    {typeof ev.questionIndex === "number" ? ` (Q${ev.questionIndex + 1})` : ""}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {formatAccraDateTime(new Date(ev.leftAt))}
+                    {typeof ev.durationMs === "number"
+                      ? ` · away ${(ev.durationMs / 1000).toFixed(1)}s`
+                      : ""}
+                  </span>
+                </div>
+              ))}
+            </CardContent>
+          )}
+        </Card>
       )}
 
       {response.submittedAt && (

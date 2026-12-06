@@ -42,6 +42,11 @@ export function CourseEditDialog({
   const [passScorePercent, setPassScorePercent] = useState(
     course.passScorePercent ? String(course.passScorePercent) : "80"
   );
+  const [maxQuizAttempts, setMaxQuizAttempts] = useState(String(course.maxQuizAttempts ?? 3));
+  const [quizCooldownHours, setQuizCooldownHours] = useState(String(course.quizCooldownHours ?? 24));
+  const [requireMaterialsReviewOnFail, setRequireMaterialsReviewOnFail] = useState(
+    course.requireMaterialsReviewOnFail ?? true
+  );
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -61,6 +66,12 @@ export function CourseEditDialog({
       formData.set("isMandatory", isMandatory ? "true" : "false");
       formData.set("quizAssessmentId", quizAssessmentId || "");
       formData.set("passScorePercent", passScorePercent || "80");
+      formData.set("maxQuizAttempts", maxQuizAttempts || "3");
+      formData.set("quizCooldownHours", quizCooldownHours || "24");
+      formData.set(
+        "requireMaterialsReviewOnFail",
+        requireMaterialsReviewOnFail ? "true" : "false"
+      );
 
       const res = await updateCourseAction(course.id, formData);
       if (res.success) {
@@ -152,19 +163,61 @@ export function CourseEditDialog({
               </select>
 
               {quizAssessmentId && (
-                <div className="space-y-1.5 pt-1">
-                  <Label htmlFor="editPassScore" className="text-xs font-medium">
-                    Pass Mark Percentage (%)
-                  </Label>
-                  <Input
-                    id="editPassScore"
-                    type="number"
-                    min="1"
-                    max="100"
-                    value={passScorePercent}
-                    onChange={(e) => setPassScorePercent(e.target.value)}
-                    className="h-9 w-32"
-                  />
+                <div className="space-y-3 pt-1">
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="space-y-1">
+                      <Label htmlFor="editPassScore" className="text-[11px] font-medium">
+                        Pass Mark (%)
+                      </Label>
+                      <Input
+                        id="editPassScore"
+                        type="number"
+                        min="1"
+                        max="100"
+                        value={passScorePercent}
+                        onChange={(e) => setPassScorePercent(e.target.value)}
+                        className="h-9"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="editMaxAttempts" className="text-[11px] font-medium">
+                        Max Attempts
+                      </Label>
+                      <Input
+                        id="editMaxAttempts"
+                        type="number"
+                        min="0"
+                        max="20"
+                        value={maxQuizAttempts}
+                        onChange={(e) => setMaxQuizAttempts(e.target.value)}
+                        className="h-9"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="editCooldownHours" className="text-[11px] font-medium">
+                        Cooldown (hrs)
+                      </Label>
+                      <Input
+                        id="editCooldownHours"
+                        type="number"
+                        min="0"
+                        max="168"
+                        value={quizCooldownHours}
+                        onChange={(e) => setQuizCooldownHours(e.target.value)}
+                        className="h-9"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background px-2.5 py-2">
+                    <Label htmlFor="editReviewOnFail" className="text-[11px] font-medium cursor-pointer">
+                      Require re-opening PDF &amp; video after any fail
+                    </Label>
+                    <Switch
+                      id="editReviewOnFail"
+                      checked={requireMaterialsReviewOnFail}
+                      onChange={(e) => setRequireMaterialsReviewOnFail(e.target.checked)}
+                    />
+                  </div>
                 </div>
               )}
             </div>

@@ -1683,6 +1683,15 @@ model Assessment {
   publicLinkNameMode  IdentityFieldMode @default(REQUIRED)
   publicLinkEmailMode IdentityFieldMode @default(OPTIONAL)
 
+  /// Exam / anti-cheat configuration (all opt-in, defaults preserve standard assessments).
+  secondsPerQuestion    Int?
+  oneQuestionAtATime    Boolean @default(false)
+  shuffleQuestions      Boolean @default(false)
+  shuffleOptions        Boolean @default(false)
+  drawCount             Int?
+  enforceAppSwitchLimit Boolean @default(false)
+  blockCopySelect       Boolean @default(false)
+
   createdBy   String?
   publishedAt DateTime?
   closedAt    DateTime?
@@ -1834,6 +1843,16 @@ model AssessmentResponse {
   /// against an edited assessment would silently restate somebody's result.
   scoredPoints Int?
   maxPoints    Int?
+
+  /// Snapshotted question & option order for this attempt (supports random draw & shuffling).
+  questionOrder            Json?
+  optionOrders             Json?
+  /// Server-tracked progress for one-question-at-a-time & per-question timer enforcement.
+  currentQuestionIndex     Int       @default(0)
+  currentQuestionStartedAt DateTime?
+  /// Integrity telemetry: app/tab switches & screenshot detections logged during the attempt.
+  integrityEvents          Json?
+  autoSubmitReason         String?
 
   invitation AssessmentInvitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
   answers    AssessmentAnswer[]
@@ -2382,9 +2401,12 @@ model TrainingCourse {
   targetBranchIds  String[]             @default([])
 
   // Optional quiz integration: link to an Assessment
-  quizAssessmentId String?
-  quizAssessment   Assessment?          @relation(fields: [quizAssessmentId], references: [id], onDelete: SetNull)
-  passScorePercent Int?                 @default(80)
+  quizAssessmentId             String?
+  quizAssessment               Assessment?          @relation(fields: [quizAssessmentId], references: [id], onDelete: SetNull)
+  passScorePercent             Int?                 @default(80)
+  maxQuizAttempts              Int                  @default(3)
+  quizCooldownHours            Int                  @default(24)
+  requireMaterialsReviewOnFail Boolean              @default(true)
 
   createdById      String?
   createdBy        User?                @relation("TrainingCourseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -2438,9 +2460,17 @@ model TrainingAssignment {
   dueAt       DateTime?
   startedAt   DateTime?
   completedAt DateTime?
-  quizScore   Int?
-  quizPassed  Boolean?
+  quizScore        Int?
+  quizPassed       Boolean?
   quizAttemptToken String?
+
+  /// Retry limits, 24h cooldown, and supervisor reset state.
+  quizAttemptsCount Int       @default(0)
+  lastQuizFailedAt  DateTime?
+  nextQuizAllowedAt DateTime?
+  quizLockedAt      DateTime?
+  quizResetAt       DateTime?
+  quizResetById     String?
 
   progress    TrainingProgress[]
 

@@ -29,18 +29,50 @@ export default async function AssessmentDonePage({
   const invitation = await prisma.assessmentInvitation.findUnique({
     where: { tokenHash: hashInvitationToken(decodeURIComponent(token)) },
     select: {
+      employeeId: true,
       inviteeName: true,
       assessment: { select: { id: true, title: true, showScoreToTaker: true, passMarkPercent: true } },
-      response: { select: { submittedAt: true, scoredPoints: true, maxPoints: true } },
+      response: {
+        select: {
+          submittedAt: true,
+          scoredPoints: true,
+          maxPoints: true,
+          autoSubmitReason: true,
+        },
+      },
     },
   });
 
   const linkedCourse = invitation
     ? await prisma.trainingCourse.findFirst({
         where: { quizAssessmentId: invitation.assessment.id },
-        select: { id: true, title: true, passScorePercent: true },
+        select: {
+          id: true,
+          title: true,
+          passScorePercent: true,
+          maxQuizAttempts: true,
+          quizCooldownHours: true,
+          requireMaterialsReviewOnFail: true,
+        },
       })
     : null;
+
+  const trainingAssignment =
+    linkedCourse && invitation?.employeeId
+      ? await prisma.trainingAssignment.findUnique({
+          where: {
+            courseId_employeeId: {
+              courseId: linkedCourse.id,
+              employeeId: invitation.employeeId,
+            },
+          },
+          select: {
+            quizAttemptsCount: true,
+            quizLockedAt: true,
+            nextQuizAllowedAt: true,
+          },
+        })
+      : null;
 
   const submitted = invitation?.response?.submittedAt ?? null;
   const showScore =
@@ -103,9 +135,42 @@ export default async function AssessmentDonePage({
                   you if that is useful.
                 </p>
               )}
+              {invitation?.response?.autoSubmitReason === "APP_SWITCH_LIMIT" && (
+                <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+                  This quiz was automatically submitted because you switched away from the quiz
+                  more than once. This event has been logged for your supervisor.
+                </div>
+              )}
               {linkedCourse && (
                 <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-primary font-medium">
-                  🎓 Result synced with your course &quot;{linkedCourse.title}&quot;. You can now return to your Basilissa Employee App.
+                  Result synced with your course &quot;{linkedCourse.title}&quot;. You can now return to your Basilissa Employee App.
+                </div>
+              )}
+              {linkedCourse && passed === false && trainingAssignment && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-foreground space-y-1">
+                  {trainingAssignment.quizLockedAt ? (
+                    <p className="font-medium text-destructive">
+                      You have used all {linkedCourse.maxQuizAttempts} attempts. A supervisor must
+                      reset your attempts before you can try again.
+                    </p>
+                  ) : (
+                    <>
+                      <p className="font-medium">
+                        Attempt {trainingAssignment.quizAttemptsCount} of{" "}
+                        {linkedCourse.maxQuizAttempts} used.
+                      </p>
+                      {linkedCourse.quizCooldownHours > 0 && (
+                        <p className="text-muted-foreground">
+                          You can retry after {linkedCourse.quizCooldownHours} hours.
+                        </p>
+                      )}
+                      {linkedCourse.requireMaterialsReviewOnFail && (
+                        <p className="text-muted-foreground">
+                          Remember to re-open the course PDF and video materials before retrying.
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
               )}
               <p className="text-muted-foreground">

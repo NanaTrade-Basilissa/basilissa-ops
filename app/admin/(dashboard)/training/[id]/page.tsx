@@ -228,6 +228,7 @@ export default async function CourseDetailPage({
             courseId={course.id}
             assignments={assignments}
             totalMaterials={course.materials.length}
+            maxQuizAttempts={course.maxQuizAttempts}
             availableEmployees={availableEmployees}
           />
         </TabsContent>

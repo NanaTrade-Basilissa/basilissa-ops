@@ -109,6 +109,7 @@ const ACTION_LABELS: Record<string, { title: string; category: string; tone: Aud
   "training.material_added": { title: "Added material to training course", category: "Training", tone: "purple" },
   "training.material_removed": { title: "Removed material from training course", category: "Training", tone: "rose" },
   "training.course_assigned": { title: "Assigned training course to staff", category: "Training", tone: "purple" },
+  "training.quiz_attempts_reset": { title: "Reset employee quiz attempts", category: "Training", tone: "amber" },
 
   // Staff Meals
   "meals.menu_saved": { title: "Saved weekly staff meal menu", category: "Meals", tone: "emerald" },

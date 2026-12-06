@@ -47,6 +47,13 @@ export function AssessmentDetailsForm({
     passMarkPercent: number | null;
     invitationsExpire: boolean;
     invitationTtlHours: number;
+    secondsPerQuestion?: number | null;
+    oneQuestionAtATime?: boolean;
+    shuffleQuestions?: boolean;
+    shuffleOptions?: boolean;
+    drawCount?: number | null;
+    enforceAppSwitchLimit?: boolean;
+    blockCopySelect?: boolean;
   };
 }) {
   const [state, formAction, isPending] = useActionState<AssessmentFormState, FormData>(
@@ -195,6 +202,124 @@ export function AssessmentDetailsForm({
               </p>
             </div>
           )}
+        </SettingsGroup>
+      )}
+
+      {values && (
+        <SettingsGroup
+          title="Exam & Anti-Cheat"
+          description="Controls per-question timing, randomization, copy protection, and app-switch enforcement. Ideal for Training Hub quizzes."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="secondsPerQuestion">
+                Seconds per question <span className="text-muted-foreground">(optional)</span>
+              </Label>
+              <Input
+                id="secondsPerQuestion"
+                name="secondsPerQuestion"
+                type="number"
+                min={10}
+                max={600}
+                inputMode="numeric"
+                defaultValue={values.secondsPerQuestion ?? ""}
+                placeholder="e.g. 45"
+                className="max-w-[10rem]"
+              />
+              {errors.secondsPerQuestion && (
+                <p className="text-xs text-destructive">{errors.secondsPerQuestion}</p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Leave blank for untimed. Setting a timer automatically enforces one question at a
+                time; unanswered questions count as wrong.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="drawCount">
+                Random question draw <span className="text-muted-foreground">(optional)</span>
+              </Label>
+              <Input
+                id="drawCount"
+                name="drawCount"
+                type="number"
+                min={1}
+                max={500}
+                inputMode="numeric"
+                defaultValue={values.drawCount ?? ""}
+                placeholder="e.g. 25"
+                className="max-w-[10rem]"
+              />
+              {errors.drawCount && <p className="text-xs text-destructive">{errors.drawCount}</p>}
+              <p className="text-xs text-muted-foreground">
+                Randomly draw this many questions from the full bank per attempt (e.g. 25 of 40).
+                Leave blank to include every question.
+              </p>
+            </div>
+          </div>
+
+          <div className="divide-y divide-border">
+            <SettingsRow
+              htmlFor="oneQuestionAtATime"
+              label="One question at a time (no going back)"
+              description="Locks the quiz to a single-question stepper so staff cannot return to earlier questions."
+              control={
+                <Switch
+                  id="oneQuestionAtATime"
+                  name="oneQuestionAtATime"
+                  defaultChecked={values.oneQuestionAtATime ?? false}
+                />
+              }
+            />
+            <SettingsRow
+              htmlFor="shuffleQuestions"
+              label="Shuffle question order per attempt"
+              description="Every person and every retry gets a different question sequence."
+              control={
+                <Switch
+                  id="shuffleQuestions"
+                  name="shuffleQuestions"
+                  defaultChecked={values.shuffleQuestions ?? false}
+                />
+              }
+            />
+            <SettingsRow
+              htmlFor="shuffleOptions"
+              label="Shuffle answer choices per attempt"
+              description="Randomizes A/B/C/D options per question so answer keys cannot be shared."
+              control={
+                <Switch
+                  id="shuffleOptions"
+                  name="shuffleOptions"
+                  defaultChecked={values.shuffleOptions ?? false}
+                />
+              }
+            />
+            <SettingsRow
+              htmlFor="enforceAppSwitchLimit"
+              label="Detect leaving the app (1st warns, 2nd auto-submits)"
+              description="Logs every switch away from the quiz for supervisors. First switch shows a warning; second switch submits the quiz immediately."
+              control={
+                <Switch
+                  id="enforceAppSwitchLimit"
+                  name="enforceAppSwitchLimit"
+                  defaultChecked={values.enforceAppSwitchLimit ?? false}
+                />
+              }
+            />
+            <SettingsRow
+              htmlFor="blockCopySelect"
+              label="Block copy, select, and long-press"
+              description="Prevents copying question text or selecting answers to paste into a search."
+              control={
+                <Switch
+                  id="blockCopySelect"
+                  name="blockCopySelect"
+                  defaultChecked={values.blockCopySelect ?? false}
+                />
+              }
+            />
+          </div>
         </SettingsGroup>
       )}
 

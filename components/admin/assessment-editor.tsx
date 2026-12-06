@@ -55,6 +55,13 @@ export function AssessmentEditor({
     passMarkPercent: number | null;
     invitationsExpire: boolean;
     invitationTtlHours: number;
+    secondsPerQuestion?: number | null;
+    oneQuestionAtATime?: boolean;
+    shuffleQuestions?: boolean;
+    shuffleOptions?: boolean;
+    drawCount?: number | null;
+    enforceAppSwitchLimit?: boolean;
+    blockCopySelect?: boolean;
   };
 }) {
   return (

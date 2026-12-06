@@ -51,7 +51,14 @@ import {
   type IssuedInvitation,
 } from "./invitations";
 import { ASSESSMENT_INVITATION_SEND } from "./jobs";
-import { declareIdentity, saveAnswer, submitResponse } from "./taking";
+import {
+  advanceQuestion,
+  declareIdentity,
+  recordIntegrityEvent,
+  saveAnswer,
+  submitResponse,
+} from "./taking";
+import type { IntegrityEvent } from "./exam-utils";
 
 // ---------------------------------------------------------------------------
 // HR side. Everything here re-checks the permission: a Server Action is
@@ -92,6 +99,13 @@ export async function updateAssessmentAction(
     passMarkPercent: formData.get("passMarkPercent") || undefined,
     invitationsExpire: formData.get("invitationsExpire") === "on",
     invitationTtlHours: formData.get("invitationTtlHours") || undefined,
+    secondsPerQuestion: formData.get("secondsPerQuestion") || undefined,
+    oneQuestionAtATime: formData.get("oneQuestionAtATime") === "on",
+    shuffleQuestions: formData.get("shuffleQuestions") === "on",
+    shuffleOptions: formData.get("shuffleOptions") === "on",
+    drawCount: formData.get("drawCount") || undefined,
+    enforceAppSwitchLimit: formData.get("enforceAppSwitchLimit") === "on",
+    blockCopySelect: formData.get("blockCopySelect") === "on",
   });
   if (!parsed.success) {
     return { error: "Please fix the errors below.", fieldErrors: fieldErrorsFrom(parsed.error) };
@@ -637,10 +651,38 @@ export async function submitAssessmentAction(
     }
   }
 
-  const outcome = await submitResponse(token);
+  const force = formData?.get("force") === "true";
+  const autoSubmitReason = formData?.get("autoSubmitReason")
+    ? String(formData.get("autoSubmitReason"))
+    : undefined;
+
+  const outcome = await submitResponse(token, { force, autoSubmitReason });
   if (!outcome.ok) {
     return { error: outcome.message, unanswered: "unanswered" in outcome ? outcome.unanswered : undefined };
   }
 
   redirect(`/assessment/${token}/done`);
+}
+
+export async function advanceQuestionAction(
+  token: string,
+  fromIndex: number,
+): Promise<{
+  ok: boolean;
+  currentQuestionIndex?: number;
+  currentQuestionStartedAt?: string;
+  reachedEnd?: boolean;
+}> {
+  const limit = await rateLimit(`assessment-advance:${await clientIp()}`, 600, 60 * 60 * 1000);
+  if (!limit.success) return { ok: false };
+  return advanceQuestion(token, fromIndex);
+}
+
+export async function recordIntegrityEventAction(
+  token: string,
+  event: IntegrityEvent,
+): Promise<{ ok: boolean; appSwitchCount: number; autoSubmitted: boolean }> {
+  const limit = await rateLimit(`assessment-integrity:${await clientIp()}`, 600, 60 * 60 * 1000);
+  if (!limit.success) return { ok: false, appSwitchCount: 0, autoSubmitted: false };
+  return recordIntegrityEvent(token, event);
 }

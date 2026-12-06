@@ -106,6 +106,13 @@ export async function updateAssessmentDetails(
     /** Absent (create form) leaves the schema default — links expire — untouched. */
     invitationsExpire?: boolean;
     invitationTtlHours?: number;
+    secondsPerQuestion?: number;
+    oneQuestionAtATime?: boolean;
+    shuffleQuestions?: boolean;
+    shuffleOptions?: boolean;
+    drawCount?: number;
+    enforceAppSwitchLimit?: boolean;
+    blockCopySelect?: boolean;
   },
   actor: AuditActor,
 ): Promise<AuthoringOutcome> {
@@ -118,6 +125,13 @@ export async function updateAssessmentDetails(
       passMarkPercent: true,
       invitationsExpire: true,
       invitationTtlHours: true,
+      secondsPerQuestion: true,
+      oneQuestionAtATime: true,
+      shuffleQuestions: true,
+      shuffleOptions: true,
+      drawCount: true,
+      enforceAppSwitchLimit: true,
+      blockCopySelect: true,
       status: true,
       deletedAt: true,
     },
@@ -126,6 +140,12 @@ export async function updateAssessmentDetails(
   if (before.status === AssessmentStatus.CLOSED) {
     return fail("NOT_DRAFT", "This assessment is closed.");
   }
+
+  // Per-question timer inherently requires one-question-at-a-time mode.
+  const effectiveOneAtATime =
+    input.secondsPerQuestion !== undefined && input.secondsPerQuestion !== null
+      ? true
+      : input.oneQuestionAtATime;
 
   await prisma.assessment.update({
     where: { id: assessmentId },
@@ -136,6 +156,13 @@ export async function updateAssessmentDetails(
       passMarkPercent: input.passMarkPercent ?? null,
       ...(input.invitationsExpire !== undefined ? { invitationsExpire: input.invitationsExpire } : {}),
       ...(input.invitationTtlHours !== undefined ? { invitationTtlHours: input.invitationTtlHours } : {}),
+      secondsPerQuestion: input.secondsPerQuestion ?? null,
+      ...(effectiveOneAtATime !== undefined ? { oneQuestionAtATime: effectiveOneAtATime } : {}),
+      ...(input.shuffleQuestions !== undefined ? { shuffleQuestions: input.shuffleQuestions } : {}),
+      ...(input.shuffleOptions !== undefined ? { shuffleOptions: input.shuffleOptions } : {}),
+      drawCount: input.drawCount ?? null,
+      ...(input.enforceAppSwitchLimit !== undefined ? { enforceAppSwitchLimit: input.enforceAppSwitchLimit } : {}),
+      ...(input.blockCopySelect !== undefined ? { blockCopySelect: input.blockCopySelect } : {}),
     },
   });
 

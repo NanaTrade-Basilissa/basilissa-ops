@@ -79,6 +79,13 @@ export async function getAssessmentForEditing(assessmentId: string) {
       passMarkPercent: true,
       invitationsExpire: true,
       invitationTtlHours: true,
+      secondsPerQuestion: true,
+      oneQuestionAtATime: true,
+      shuffleQuestions: true,
+      shuffleOptions: true,
+      drawCount: true,
+      enforceAppSwitchLimit: true,
+      blockCopySelect: true,
       publicLinkEnabled: true,
       publicLinkToken: true,
       publicLinkNameMode: true,
@@ -212,6 +219,9 @@ export async function getResponseDetail(responseId: string) {
       submittedAt: true,
       scoredPoints: true,
       maxPoints: true,
+      questionOrder: true,
+      integrityEvents: true,
+      autoSubmitReason: true,
       invitation: {
         select: {
           inviteeName: true,

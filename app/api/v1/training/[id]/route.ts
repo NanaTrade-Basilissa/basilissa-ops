@@ -1,7 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateTrainingMobileRequest } from "../auth";
 import { prisma } from "@/lib/platform/prisma";
-import { hashInvitationToken, issueInvitation } from "@/lib/modules/assessments/server";
+import {
+  checkTrainingQuizGate,
+  hashInvitationToken,
+  issueInvitation,
+} from "@/lib/modules/assessments/server";
 import { resolveStorageUrl } from "@/lib/platform/r2";
 
 export async function GET(
@@ -37,6 +41,10 @@ export async function GET(
                 description: true,
                 publicLinkToken: true,
                 publicLinkEnabled: true,
+                secondsPerQuestion: true,
+                oneQuestionAtATime: true,
+                enforceAppSwitchLimit: true,
+                blockCopySelect: true,
               },
             },
           },
@@ -54,12 +62,38 @@ export async function GET(
 
     let quizAttemptToken = assignment.quizAttemptToken;
     let quizUrl: string | null = null;
+    let quizGate:
+      | {
+          blocked: false;
+        }
+      | {
+          blocked: true;
+          reason: string;
+          message: string;
+          attemptsCount: number;
+          maxAttempts: number;
+          nextAllowedAt?: string;
+          pendingMaterials?: { id: string; title: string; type: string }[];
+        } = { blocked: false };
 
     if (assignment.course.quizAssessment) {
       const assessmentId = assignment.course.quizAssessment.id;
-      let needsNewAttempt = isRetake || !quizAttemptToken;
+      const gateResult = await checkTrainingQuizGate(auth.employeeId, assessmentId);
+      if (!gateResult.ok) {
+        quizGate = {
+          blocked: true,
+          reason: gateResult.reason,
+          message: gateResult.message,
+          attemptsCount: gateResult.gateInfo.attemptsCount,
+          maxAttempts: gateResult.gateInfo.maxAttempts,
+          nextAllowedAt: gateResult.gateInfo.nextAllowedAt,
+          pendingMaterials: gateResult.gateInfo.pendingMaterials,
+        };
+      }
 
-      if (quizAttemptToken && !isRetake) {
+      let needsNewAttempt = !quizGate.blocked && (isRetake || !quizAttemptToken);
+
+      if (quizAttemptToken && !isRetake && !quizGate.blocked) {
         const existing = await prisma.assessmentInvitation.findUnique({
           where: { tokenHash: hashInvitationToken(quizAttemptToken) },
           select: {
@@ -135,6 +169,11 @@ export async function GET(
         completedAt: assignment.completedAt,
         quizScore: assignment.quizScore,
         quizPassed: assignment.quizPassed,
+        quizAttemptsCount: assignment.quizAttemptsCount,
+        maxQuizAttempts: assignment.course.maxQuizAttempts,
+        nextQuizAllowedAt: assignment.nextQuizAllowedAt,
+        quizLockedAt: assignment.quizLockedAt,
+        quizGate,
       },
       course: {
         id: assignment.course.id,
@@ -152,6 +191,12 @@ export async function GET(
               description: assignment.course.quizAssessment.description,
               publicLinkToken: assignment.course.quizAssessment.publicLinkToken,
               quizUrl,
+              secondsPerQuestion: assignment.course.quizAssessment.secondsPerQuestion,
+              oneQuestionAtATime:
+                assignment.course.quizAssessment.oneQuestionAtATime ||
+                assignment.course.quizAssessment.secondsPerQuestion !== null,
+              enforceAppSwitchLimit: assignment.course.quizAssessment.enforceAppSwitchLimit,
+              blockCopySelect: assignment.course.quizAssessment.blockCopySelect,
             }
           : null,
         materials: await Promise.all(

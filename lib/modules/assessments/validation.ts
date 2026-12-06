@@ -25,6 +25,21 @@ export const assessmentDetailsSchema = z.object({
   invitationsExpire: z.boolean().optional(),
   /// Read only when `invitationsExpire` is true.
   invitationTtlHours: z.coerce.number().int().min(1).max(24 * 365).optional(),
+
+  /// Exam / anti-cheat configuration (all optional / opt-in).
+  secondsPerQuestion: z.preprocess(
+    (val) => (val === "" || val === undefined || val === null ? undefined : val),
+    z.coerce.number().int().min(10, "At least 10 seconds").max(600, "Max 600 seconds").optional(),
+  ),
+  oneQuestionAtATime: z.boolean().optional(),
+  shuffleQuestions: z.boolean().optional(),
+  shuffleOptions: z.boolean().optional(),
+  drawCount: z.preprocess(
+    (val) => (val === "" || val === undefined || val === null ? undefined : val),
+    z.coerce.number().int().min(1, "At least 1 question").max(500, "Max 500 questions").optional(),
+  ),
+  enforceAppSwitchLimit: z.boolean().optional(),
+  blockCopySelect: z.boolean().optional(),
 });
 
 /**

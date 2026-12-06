@@ -69,6 +69,13 @@ export default async function EditAssessmentPage({ params }: { params: Promise<{
           passMarkPercent: assessment.passMarkPercent,
           invitationsExpire: assessment.invitationsExpire,
           invitationTtlHours: assessment.invitationTtlHours,
+          secondsPerQuestion: assessment.secondsPerQuestion,
+          oneQuestionAtATime: assessment.oneQuestionAtATime,
+          shuffleQuestions: assessment.shuffleQuestions,
+          shuffleOptions: assessment.shuffleOptions,
+          drawCount: assessment.drawCount,
+          enforceAppSwitchLimit: assessment.enforceAppSwitchLimit,
+          blockCopySelect: assessment.blockCopySelect,
         }}
       />
     </div>

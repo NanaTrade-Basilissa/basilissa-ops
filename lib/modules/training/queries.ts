@@ -122,6 +122,9 @@ export async function getTrainingCourse(courseId: string): Promise<TrainingCours
     targetBranchIds: course.targetBranchIds,
     quizAssessmentId: course.quizAssessmentId,
     passScorePercent: course.passScorePercent,
+    maxQuizAttempts: course.maxQuizAttempts,
+    quizCooldownHours: course.quizCooldownHours,
+    requireMaterialsReviewOnFail: course.requireMaterialsReviewOnFail,
     quizAssessment: course.quizAssessment
       ? {
           id: course.quizAssessment.id,
@@ -267,6 +270,11 @@ export async function getCourseAssignments(courseId: string) {
       dueAt: a.dueAt,
       quizScore: a.quizScore,
       quizPassed: a.quizPassed,
+      quizAttemptsCount: a.quizAttemptsCount,
+      lastQuizFailedAt: a.lastQuizFailedAt,
+      nextQuizAllowedAt: a.nextQuizAllowedAt,
+      quizLockedAt: a.quizLockedAt,
+      quizResetAt: a.quizResetAt,
       completedMaterialsCount: a.progress.filter((p) => p.isCompleted).length,
     };
   });

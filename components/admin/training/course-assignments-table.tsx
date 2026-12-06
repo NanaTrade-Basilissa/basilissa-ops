@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import {
   Users,
   Search,
@@ -10,6 +11,8 @@ import {
   Plus,
   Loader2,
   Filter,
+  Lock,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +28,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { assignCourseEmployeesAction } from "@/lib/modules/training/actions";
+import {
+  assignCourseEmployeesAction,
+  resetTrainingQuizAttemptsAction,
+} from "@/lib/modules/training/actions";
 import { cn } from "@/lib/utils";
 
 export type AssignmentRow = {
@@ -42,6 +48,11 @@ export type AssignmentRow = {
   dueAt: Date | null;
   quizScore: number | null;
   quizPassed: boolean | null;
+  quizAttemptsCount?: number;
+  lastQuizFailedAt?: Date | null;
+  nextQuizAllowedAt?: Date | null;
+  quizLockedAt?: Date | null;
+  quizResetAt?: Date | null;
   completedMaterialsCount: number;
 };
 
@@ -57,17 +68,38 @@ export function CourseAssignmentsTable({
   courseId,
   assignments,
   totalMaterials,
+  maxQuizAttempts = 3,
   availableEmployees = [],
   onAssigned,
 }: {
   courseId: string;
   assignments: AssignmentRow[];
   totalMaterials: number;
+  maxQuizAttempts?: number;
   availableEmployees?: AvailableEmployee[];
   onAssigned?: () => void;
 }) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [resettingId, setResettingId] = useState<string | null>(null);
+
+  async function handleResetAttempts(assignmentId: string, employeeName: string) {
+    setResettingId(assignmentId);
+    try {
+      const res = await resetTrainingQuizAttemptsAction(assignmentId);
+      if (res.success) {
+        toast.success(res.message || `Quiz attempts reset for ${employeeName}.`);
+        router.refresh();
+      } else {
+        toast.error(res.error || "Failed to reset quiz attempts.");
+      }
+    } catch {
+      toast.error("Failed to reset quiz attempts.");
+    } finally {
+      setResettingId(null);
+    }
+  }
 
   // Assignment Modal State
   const [assignOpen, setAssignOpen] = useState(false);
@@ -341,18 +373,54 @@ export function CourseAssignmentsTable({
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      {row.quizScore !== null ? (
-                        <Badge
-                          variant={row.quizPassed ? "default" : "destructive"}
-                          className={`text-[10px] px-2 py-0.5 ${
-                            row.quizPassed ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""
-                          }`}
-                        >
-                          {row.quizPassed ? "Passed" : "Failed"} ({row.quizScore}%)
-                        </Badge>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {row.quizScore !== null ? (
+                          <Badge
+                            variant={row.quizPassed ? "default" : "destructive"}
+                            className={`text-[10px] px-2 py-0.5 ${
+                              row.quizPassed ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""
+                            }`}
+                          >
+                            {row.quizPassed ? "Passed" : "Failed"} ({row.quizScore}%)
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+
+                        {row.quizLockedAt && !row.quizPassed && (
+                          <Badge variant="destructive" className="gap-1 text-[10px] px-2 py-0.5">
+                            <Lock className="size-2.5" />
+                            Locked ({row.quizAttemptsCount ?? 0}/{maxQuizAttempts})
+                          </Badge>
+                        )}
+
+                        {!row.quizLockedAt &&
+                          !row.quizPassed &&
+                          (row.quizAttemptsCount ?? 0) > 0 && (
+                            <span className="text-[11px] text-muted-foreground">
+                              {row.quizAttemptsCount}/{maxQuizAttempts} fails
+                            </span>
+                          )}
+
+                        {!row.quizPassed &&
+                          (row.quizLockedAt || (row.quizAttemptsCount ?? 0) > 0) && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={resettingId === row.id}
+                              onClick={() => handleResetAttempts(row.id, row.employeeName)}
+                              className="h-6 gap-1 px-2 text-[10px]"
+                            >
+                              {resettingId === row.id ? (
+                                <Loader2 className="size-2.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="size-2.5" />
+                              )}
+                              Reset
+                            </Button>
+                          )}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {new Date(row.assignedAt).toLocaleDateString()}

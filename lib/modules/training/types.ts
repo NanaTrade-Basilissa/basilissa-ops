@@ -51,6 +51,9 @@ export type TrainingCourseDetail = {
   targetBranchIds: string[];
   quizAssessmentId: string | null;
   passScorePercent: number | null;
+  maxQuizAttempts: number;
+  quizCooldownHours: number;
+  requireMaterialsReviewOnFail: boolean;
   quizAssessment?: {
     id: string;
     title: string;
