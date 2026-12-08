@@ -11,7 +11,7 @@ import {
 } from "@/lib/modules/attendance/schedule";
 import { loadLivePatterns } from "@/lib/modules/attendance/server";
 import { BranchSchedulingMode, ScheduleExceptionType } from "@prisma/client";
-import { minutesToTime } from "@/lib/modules/employees/validation";
+import { minutesToTime } from "./validation";
 
 export type DayColumn = {
   dateKey: string;

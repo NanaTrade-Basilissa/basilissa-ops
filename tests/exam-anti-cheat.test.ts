@@ -5,7 +5,7 @@ import {
   parseIntegrityEvents,
   parseOptionOrders,
   parseQuestionOrder,
-} from "@/lib/modules/assessments/exam-utils";
+} from "@/lib/modules/assessments/scoring";
 
 describe("Assessment Exam & Anti-Cheat Utilities", () => {
   const bank = Array.from({ length: 40 }, (_, i) => ({

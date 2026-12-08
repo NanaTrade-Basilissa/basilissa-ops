@@ -66,20 +66,28 @@ export function ScheduleBulkAssignDialog({
   const [validTo, setValidTo] = useState("");
   const [query, setQuery] = useState("");
 
-  useEffect(() => {
+  const [prevActiveWeekStart, setPrevActiveWeekStart] = useState(activeWeekStart);
+  if (prevActiveWeekStart !== activeWeekStart) {
+    setPrevActiveWeekStart(activeWeekStart);
     setValidFrom(activeWeekStart);
-  }, [activeWeekStart]);
+  }
 
-  useEffect(() => {
+  const [prevShiftKey, setPrevShiftKey] = useState(() => shifts.map((s) => s.id).join(","));
+  const currentShiftKey = shifts.map((s) => s.id).join(",");
+  if (prevShiftKey !== currentShiftKey) {
+    setPrevShiftKey(currentShiftKey);
     if (!shifts.some((s) => s.id === selectedShiftId)) {
       setSelectedShiftId(shifts[0]?.id ?? "");
     }
-  }, [shifts, selectedShiftId]);
+  }
 
-  useEffect(() => {
+  const targetResetKey = `${branchId}:${targetEmployee?.id ?? ""}`;
+  const [prevTargetResetKey, setPrevTargetResetKey] = useState(targetResetKey);
+  if (prevTargetResetKey !== targetResetKey) {
+    setPrevTargetResetKey(targetResetKey);
     setSelectedEmpIds(targetEmployee ? [targetEmployee.id] : []);
     setQuery("");
-  }, [branchId, targetEmployee]);
+  }
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return employees;

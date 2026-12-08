@@ -28,3 +28,4 @@ export * from "./reminders";
 export * from "./holidays";
 export * from "./cover";
 export * from "./patterns";
+export * from "./hr-digest";

@@ -222,18 +222,11 @@ export function CourseCard({
           />
         </div>
 
-        {/* Footer Action */}
+        {/* Footer Summary */}
         <div className="flex items-center justify-between gap-2 pt-1">
           <span className="text-[11px] text-muted-foreground">
             {course.completedCount} of {course.assignedCount} completed
           </span>
-          <Link
-            href={`/admin/training/${course.id}`}
-            className={cn(buttonVariants({ size: "sm", variant: "outline" }), "h-8 gap-1 text-xs")}
-          >
-            Manage Course
-            <ExternalLink className="ml-0.5 size-3" />
-          </Link>
         </div>
       </div>
 

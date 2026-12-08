@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { runHrDailyAttendanceDigest } from "@/lib/modules/attendance/hr-digest";
+import { runHrDailyAttendanceDigest } from "@/lib/modules/attendance/server";
 import { scoped } from "@/lib/platform/logger";
 
 const log = scoped("api.cron.hr-digest");

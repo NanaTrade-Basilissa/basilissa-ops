@@ -108,7 +108,9 @@ const ACTION_LABELS: Record<string, { title: string; category: string; tone: Aud
   "training.status_updated": { title: "Changed training course status", category: "Training", tone: "amber" },
   "training.material_added": { title: "Added material to training course", category: "Training", tone: "purple" },
   "training.material_removed": { title: "Removed material from training course", category: "Training", tone: "rose" },
+  "training.materials_reordered": { title: "Reordered training course materials", category: "Training", tone: "purple" },
   "training.course_assigned": { title: "Assigned training course to staff", category: "Training", tone: "purple" },
+  "training.course_unassigned": { title: "Unassigned staff from training course", category: "Training", tone: "rose" },
   "training.quiz_attempts_reset": { title: "Reset employee quiz attempts", category: "Training", tone: "amber" },
 
   // Staff Meals

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/platform/prisma";
 import { auditActorFrom, requirePermission } from "@/lib/modules/identity/server";
 import { recordAudit } from "@/lib/platform/audit";
 import { deleteFromR2 } from "@/lib/platform/r2";
+import { hashInvitationToken } from "@/lib/modules/assessments/server";
 import { notifyTrainingAssignment } from "./notifications";
 import type { TrainingMaterialType } from "@prisma/client";
 
@@ -248,6 +249,175 @@ export async function addCourseMaterialAction({
   } catch (error) {
     console.error("addCourseMaterialAction error:", error);
     return { success: false, error: error instanceof Error ? error.message : "Failed to add material" };
+  }
+}
+
+/**
+ * Attaches an existing Assessment directly as a TrainingMaterial item of type ASSESSMENT.
+ * Supports attaching multiple assessments per course in any order alongside videos/PDFs.
+ */
+export async function attachAssessmentMaterialAction({
+  courseId,
+  assessmentId,
+  title,
+  description,
+  passScorePercent,
+}: {
+  courseId: string;
+  assessmentId: string;
+  title?: string;
+  description?: string;
+  passScorePercent?: number;
+}): Promise<ActionResponse<{ id: string }>> {
+  try {
+    const actor = await requirePermission("training:update");
+    if (!actor) return { success: false, error: "Unauthorized" };
+
+    const assessment = await prisma.assessment.findFirst({
+      where: { id: assessmentId, deletedAt: null },
+      select: { id: true, title: true, description: true, publicLinkToken: true, publicLinkEnabled: true },
+    });
+    if (!assessment) {
+      return { success: false, error: "Selected assessment not found." };
+    }
+
+    // Ensure public link token exists so mobile fallback links always work
+    if (!assessment.publicLinkToken || !assessment.publicLinkEnabled) {
+      await prisma.assessment.update({
+        where: { id: assessment.id },
+        data: {
+          publicLinkEnabled: true,
+          publicLinkToken: assessment.publicLinkToken || randomBytes(24).toString("base64url"),
+        },
+      });
+    }
+
+    const highestOrder = await prisma.trainingMaterial.findFirst({
+      where: { courseId },
+      orderBy: { order: "desc" },
+      select: { order: true },
+    });
+    const nextOrder = (highestOrder?.order ?? -1) + 1;
+
+    const finalTitle = title?.trim() || assessment.title;
+    const finalDesc = description?.trim() || assessment.description || null;
+    const finalPass =
+      passScorePercent !== undefined && !Number.isNaN(passScorePercent)
+        ? Math.min(100, Math.max(1, passScorePercent))
+        : 80;
+
+    const material = await prisma.trainingMaterial.create({
+      data: {
+        courseId,
+        title: finalTitle,
+        description: finalDesc,
+        type: "ASSESSMENT",
+        fileUrl: "",
+        fileKey: "",
+        assessmentId: assessment.id,
+        passScorePercent: finalPass,
+        order: nextOrder,
+      },
+      select: { id: true },
+    });
+
+    // Backward-compatibility: if the course has no legacy quizAssessmentId yet,
+    // link this assessment so older installed mobile builds still surface it.
+    const course = await prisma.trainingCourse.findUnique({
+      where: { id: courseId },
+      select: { quizAssessmentId: true },
+    });
+    if (course && !course.quizAssessmentId) {
+      await prisma.trainingCourse.update({
+        where: { id: courseId },
+        data: {
+          quizAssessmentId: assessment.id,
+          passScorePercent: finalPass,
+        },
+      });
+    }
+
+    await recordAudit({
+      actor: auditActorFrom(actor),
+      action: "training.material_added",
+      entityType: "TrainingCourse",
+      entityId: courseId,
+      after: { materialId: material.id, title: finalTitle, type: "ASSESSMENT", assessmentId: assessment.id },
+    });
+
+    revalidatePath(`/admin/training/${courseId}`);
+    return { success: true, data: { id: material.id }, message: `Attached "${finalTitle}".` };
+  } catch (error) {
+    console.error("attachAssessmentMaterialAction error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to attach assessment",
+    };
+  }
+}
+
+/**
+ * Persists a new drag-and-drop display order for a course's materials.
+ * Uses a two-pass update inside a transaction to avoid colliding with @@unique([courseId, order]).
+ */
+export async function reorderCourseMaterialsAction({
+  courseId,
+  orderedMaterialIds,
+}: {
+  courseId: string;
+  orderedMaterialIds: string[];
+}): Promise<ActionResponse> {
+  try {
+    const actor = await requirePermission("training:update");
+    if (!actor) return { success: false, error: "Unauthorized" };
+
+    if (orderedMaterialIds.length === 0) {
+      return { success: true };
+    }
+
+    const existing = await prisma.trainingMaterial.findMany({
+      where: { courseId },
+      select: { id: true },
+    });
+    const validIds = new Set(existing.map((m) => m.id));
+    const filtered = orderedMaterialIds.filter((id) => validIds.has(id));
+    if (filtered.length !== existing.length) {
+      return { success: false, error: "Material list is out of date. Please refresh and try again." };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      // Pass 1: move to temporary non-colliding offsets
+      for (let i = 0; i < filtered.length; i++) {
+        await tx.trainingMaterial.update({
+          where: { id: filtered[i] },
+          data: { order: 10000 + i },
+        });
+      }
+      // Pass 2: assign final 0..N-1 sequence
+      for (let i = 0; i < filtered.length; i++) {
+        await tx.trainingMaterial.update({
+          where: { id: filtered[i] },
+          data: { order: i },
+        });
+      }
+    });
+
+    await recordAudit({
+      actor: auditActorFrom(actor),
+      action: "training.materials_reordered",
+      entityType: "TrainingCourse",
+      entityId: courseId,
+      after: { orderedMaterialIds: filtered },
+    });
+
+    revalidatePath(`/admin/training/${courseId}`);
+    return { success: true, message: "Material order updated." };
+  } catch (error) {
+    console.error("reorderCourseMaterialsAction error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to reorder materials",
+    };
   }
 }
 
@@ -619,6 +789,78 @@ export async function resetTrainingQuizAttemptsAction(
     return {
       success: false,
       error: error instanceof Error ? error.message : "Failed to reset quiz attempts",
+    };
+  }
+}
+
+/**
+ * Unassigns an employee from a training course, removing their assignment
+ * and revoking any unsubmitted quiz invitation token tied to it.
+ */
+export async function unassignCourseEmployeeAction(
+  assignmentId: string,
+): Promise<ActionResponse> {
+  try {
+    const actor = await requirePermission("training:assign");
+    if (!actor) return { success: false, error: "Unauthorized" };
+
+    const assignment = await prisma.trainingAssignment.findUnique({
+      where: { id: assignmentId },
+      include: {
+        employee: { select: { id: true, firstName: true, lastName: true, employeeCode: true } },
+        course: { select: { id: true, title: true } },
+      },
+    });
+
+    if (!assignment) {
+      return { success: false, error: "Training assignment not found." };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (assignment.quizAttemptToken) {
+        await tx.assessmentInvitation.updateMany({
+          where: {
+            tokenHash: hashInvitationToken(assignment.quizAttemptToken),
+            revokedAt: null,
+          },
+          data: { revokedAt: new Date() },
+        });
+      }
+
+      await tx.trainingAssignment.delete({
+        where: { id: assignmentId },
+      });
+    });
+
+    const empName = `${assignment.employee.firstName} ${assignment.employee.lastName}`.trim();
+
+    await recordAudit({
+      actor: auditActorFrom(actor),
+      action: "training.course_unassigned",
+      entityType: "TrainingAssignment",
+      entityId: assignmentId,
+      before: {
+        courseId: assignment.course.id,
+        courseTitle: assignment.course.title,
+        employeeId: assignment.employee.id,
+        employee: `${empName} (${assignment.employee.employeeCode})`,
+        status: assignment.status,
+        quizScore: assignment.quizScore,
+        quizPassed: assignment.quizPassed,
+      },
+    });
+
+    revalidatePath(`/admin/training/${assignment.course.id}`);
+    revalidatePath("/admin/training");
+    return {
+      success: true,
+      message: `Unassigned ${empName} from ${assignment.course.title}.`,
+    };
+  } catch (error) {
+    console.error("unassignCourseEmployeeAction error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to unassign employee",
     };
   }
 }

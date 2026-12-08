@@ -33,6 +33,15 @@ export async function GET(
           include: {
             materials: {
               orderBy: { order: "asc" },
+              include: {
+                assessment: {
+                  select: {
+                    id: true,
+                    title: true,
+                    publicLinkToken: true,
+                  },
+                },
+              },
             },
             quizAssessment: {
               select: {
@@ -158,6 +167,14 @@ export async function GET(
     }
 
     const progressMap = new Map(assignment.progress.map((p) => [p.materialId, p]));
+    const totalMaterialsCount = assignment.course.materials.length;
+    const completedMaterialsCount = assignment.course.materials.filter(
+      (m) => progressMap.get(m.id)?.isCompleted
+    ).length;
+    const progressPercent =
+      totalMaterialsCount > 0
+        ? Math.round((completedMaterialsCount / totalMaterialsCount) * 100)
+        : 0;
 
     return NextResponse.json({
       ok: true,
@@ -167,6 +184,7 @@ export async function GET(
         dueAt: assignment.dueAt,
         startedAt: assignment.startedAt,
         completedAt: assignment.completedAt,
+        progressPercent,
         quizScore: assignment.quizScore,
         quizPassed: assignment.quizPassed,
         quizAttemptsCount: assignment.quizAttemptsCount,
@@ -202,7 +220,20 @@ export async function GET(
         materials: await Promise.all(
           assignment.course.materials.map(async (m) => {
             const prog = progressMap.get(m.id);
-            const activeUrl = await resolveStorageUrl(m.fileUrl, m.fileKey);
+            const materialQuizUrl =
+              m.type === "ASSESSMENT"
+                ? m.assessmentId && m.assessmentId === assignment.course.quizAssessmentId && quizUrl
+                  ? quizUrl
+                  : m.assessment?.publicLinkToken
+                  ? `/assessment/public/${m.assessment.publicLinkToken}`
+                  : null
+                : null;
+            const activeUrl =
+              m.type === "ASSESSMENT"
+                ? materialQuizUrl ?? ""
+                : !m.fileUrl
+                ? ""
+                : await resolveStorageUrl(m.fileUrl, m.fileKey);
             return {
               id: m.id,
               title: m.title,
@@ -212,6 +243,9 @@ export async function GET(
               fileSize: m.fileSize,
               mimeType: m.mimeType,
               durationSeconds: m.durationSeconds,
+              assessmentId: m.assessmentId,
+              passScorePercent: m.passScorePercent,
+              quizUrl: materialQuizUrl,
               order: m.order,
               isCompleted: prog?.isCompleted ?? false,
               watchedSeconds: prog?.watchedSeconds ?? 0,

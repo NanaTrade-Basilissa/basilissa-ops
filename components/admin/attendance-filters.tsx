@@ -30,9 +30,12 @@ export function AttendanceFilters({
 
   // Sync if URL `live` param changes externally
   const urlLive = params.get("live") === "1";
-  useEffect(() => {
-    setLiveMode(urlLive || initialLive);
-  }, [urlLive, initialLive]);
+  const nextLive = urlLive || initialLive;
+  const [prevLive, setPrevLive] = useState(nextLive);
+  if (prevLive !== nextLive) {
+    setPrevLive(nextLive);
+    setLiveMode(nextLive);
+  }
 
   // Auto-refresh server data while Live Mode is enabled and tab is visible
   useEffect(() => {

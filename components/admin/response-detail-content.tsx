@@ -1,6 +1,6 @@
 import { Check, ShieldAlert, TriangleAlert, X } from "lucide-react";
 import type { getResponseDetail } from "@/lib/modules/assessments/server";
-import { parseIntegrityEvents } from "@/lib/modules/assessments/exam-utils";
+import { parseIntegrityEvents } from "@/lib/modules/assessments/constants";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

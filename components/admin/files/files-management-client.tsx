@@ -108,10 +108,13 @@ export function FilesManagementClient({
     [files, inspectedFileId],
   );
 
-  useEffect(() => {
+  const inspectedSlugKey = `${inspectedFile?.id ?? ""}:${inspectedFile?.slug ?? ""}`;
+  const [prevInspectedSlugKey, setPrevInspectedSlugKey] = useState(inspectedSlugKey);
+  if (prevInspectedSlugKey !== inspectedSlugKey) {
+    setPrevInspectedSlugKey(inspectedSlugKey);
     setDraftSlug(inspectedFile?.slug ?? "");
     setSlugError(null);
-  }, [inspectedFile?.id, inspectedFile?.slug]);
+  }
 
   const isSlugDirty = Boolean(
     inspectedFile?.isPublic &&

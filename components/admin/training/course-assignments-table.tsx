@@ -13,6 +13,7 @@ import {
   Filter,
   Lock,
   RotateCcw,
+  UserMinus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +32,7 @@ import {
 import {
   assignCourseEmployeesAction,
   resetTrainingQuizAttemptsAction,
+  unassignCourseEmployeeAction,
 } from "@/lib/modules/training/actions";
 import { cn } from "@/lib/utils";
 
@@ -83,6 +85,27 @@ export function CourseAssignmentsTable({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [resettingId, setResettingId] = useState<string | null>(null);
+  const [unassignTarget, setUnassignTarget] = useState<AssignmentRow | null>(null);
+  const [unassigning, setUnassigning] = useState(false);
+
+  async function handleUnassignConfirm() {
+    if (!unassignTarget) return;
+    setUnassigning(true);
+    try {
+      const res = await unassignCourseEmployeeAction(unassignTarget.id);
+      if (res.success) {
+        toast.success(res.message || `Unassigned ${unassignTarget.employeeName}.`);
+        setUnassignTarget(null);
+        router.refresh();
+      } else {
+        toast.error(res.error || "Failed to unassign employee.");
+      }
+    } catch {
+      toast.error("Failed to unassign employee.");
+    } finally {
+      setUnassigning(false);
+    }
+  }
 
   async function handleResetAttempts(assignmentId: string, employeeName: string) {
     setResettingId(assignmentId);
@@ -323,6 +346,7 @@ export function CourseAssignmentsTable({
               <th className="px-4 py-3">Quiz Result</th>
               <th className="px-4 py-3">Assigned Date</th>
               <th className="px-4 py-3">Completed Date</th>
+              <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
@@ -428,12 +452,24 @@ export function CourseAssignmentsTable({
                     <td className="px-4 py-3 text-muted-foreground">
                       {row.completedAt ? new Date(row.completedAt).toLocaleDateString() : "—"}
                     </td>
+                    <td className="px-4 py-3 text-right">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setUnassignTarget(row)}
+                        className="h-7 gap-1 px-2 text-[11px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <UserMinus className="size-3.5" />
+                        Unassign
+                      </Button>
+                    </td>
                   </tr>
                 );
               })
             ) : (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
                   No employee assignments found for this filter.
                 </td>
               </tr>
@@ -441,6 +477,47 @@ export function CourseAssignmentsTable({
           </tbody>
         </table>
       </div>
+
+      {/* Unassign Confirmation Dialog */}
+      <Dialog
+        open={Boolean(unassignTarget)}
+        onOpenChange={(open) => {
+          if (!open && !unassigning) setUnassignTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold">Unassign Employee?</DialogTitle>
+            <DialogDescription className="text-xs">
+              Remove <span className="font-semibold text-foreground">{unassignTarget?.employeeName}</span>{" "}
+              from this training course? Their course progress and any active quiz link will be
+              removed. You can reassign them later if needed.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={unassigning}
+              onClick={() => setUnassignTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={unassigning}
+              onClick={handleUnassignConfirm}
+              className="gap-1.5"
+            >
+              {unassigning && <Loader2 className="size-3.5 animate-spin" />}
+              Unassign
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

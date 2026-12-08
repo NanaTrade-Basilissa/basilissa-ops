@@ -117,6 +117,20 @@ export function scoreResponse(
  * itself does not refuse an incomplete attempt, because a blank answer is a
  * real answer to "did they know this".
  */
+export {
+  applyOptionOrder,
+  buildAttemptSnapshot,
+  parseOptionOrders,
+  parseQuestionOrder,
+  shuffleArray,
+} from "./exam-utils";
+export {
+  parseIntegrityEvents,
+  type ExamConfig,
+  type IntegrityEvent,
+  type IntegrityEventType,
+} from "./constants";
+
 export function unansweredRequired(
   questions: (ScorableQuestion & { required: boolean })[],
   answers: SubmittedAnswer[],

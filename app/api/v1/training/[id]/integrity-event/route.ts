@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { authenticateTrainingMobileRequest } from "../../auth";
 import { prisma } from "@/lib/platform/prisma";
 import { recordIntegrityEvent } from "@/lib/modules/assessments/server";
-import type { IntegrityEventType } from "@/lib/modules/assessments/exam-utils";
+import type { IntegrityEventType } from "@/lib/modules/assessments/constants";
 
 export async function POST(
   request: NextRequest,

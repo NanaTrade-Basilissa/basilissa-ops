@@ -205,7 +205,7 @@ export async function syncEmployeesFromOdoo(): Promise<OdooEmployeeSyncSummary> 
 
   let linkedExisting = 0;
   let updatedExisting = 0;
-  let createdNew = 0;
+  const createdNew = 0;
   let skipped = 0;
   const errors: string[] = [];
 

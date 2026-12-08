@@ -88,9 +88,13 @@ export function TimesheetFilters({
   const [selectedPreset, setSelectedPreset] = useState<PeriodPreset>(detectedPreset);
 
   // Keep selectedPreset synced with URL changes (unless user explicitly switched to "custom")
-  useEffect(() => {
-    setSelectedPreset((prev) => (prev === "custom" ? "custom" : detectedPreset));
-  }, [detectedPreset]);
+  const [prevDetectedPreset, setPrevDetectedPreset] = useState<PeriodPreset>(detectedPreset);
+  if (prevDetectedPreset !== detectedPreset) {
+    setPrevDetectedPreset(detectedPreset);
+    if (selectedPreset !== "custom") {
+      setSelectedPreset(detectedPreset);
+    }
+  }
 
   function update(updates: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());

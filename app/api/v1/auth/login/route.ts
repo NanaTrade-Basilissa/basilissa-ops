@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/platform/prisma";
 import { rateLimit, getClientIp } from "@/lib/platform/rate-limit";
 import { recordAuditBestEffort } from "@/lib/platform/audit";
-import { formatActorRole } from "@/lib/modules/identity/audit";
+import { formatActorRole } from "@/lib/modules/identity/server";
 import { scoped } from "@/lib/platform/logger";
 import { apiLoginSchema } from "@/lib/modules/identity/validation";
 import {

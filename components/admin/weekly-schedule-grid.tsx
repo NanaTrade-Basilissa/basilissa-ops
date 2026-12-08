@@ -142,23 +142,20 @@ export function WeeklyScheduleGrid({
     return { sorted, unassignedCount };
   }, [data.employees]);
 
-  useEffect(() => {
-    if (
-      jobTitleFilter !== "all" &&
-      jobTitleFilter !== "__none__" &&
-      !jobTitleOptions.sorted.some(([title]) => title === jobTitleFilter)
-    ) {
-      setJobTitleFilter("all");
-    }
-  }, [data.branchId, jobTitleFilter, jobTitleOptions.sorted]);
+  const validJobTitleFilter =
+    jobTitleFilter !== "all" &&
+    jobTitleFilter !== "__none__" &&
+    !jobTitleOptions.sorted.some(([title]) => title === jobTitleFilter)
+      ? "all"
+      : jobTitleFilter;
 
   const filteredEmployees = useMemo(() => {
     const q = search.trim().toLowerCase();
     return data.employees.filter((emp) => {
-      if (jobTitleFilter === "__none__") {
+      if (validJobTitleFilter === "__none__") {
         if (emp.jobTitle?.trim()) return false;
-      } else if (jobTitleFilter !== "all") {
-        if ((emp.jobTitle?.trim() ?? "") !== jobTitleFilter) return false;
+      } else if (validJobTitleFilter !== "all") {
+        if ((emp.jobTitle?.trim() ?? "") !== validJobTitleFilter) return false;
       }
       if (!q) return true;
       const hay = `${emp.name} ${emp.employeeCode ?? ""} ${emp.jobTitle ?? ""} ${emp.patternName ?? ""}`.toLowerCase();

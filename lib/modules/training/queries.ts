@@ -80,6 +80,11 @@ export async function getTrainingCourse(courseId: string): Promise<TrainingCours
     include: {
       materials: {
         orderBy: { order: "asc" },
+        include: {
+          assessment: {
+            select: { id: true, title: true, status: true },
+          },
+        },
       },
       quizAssessment: {
         select: {
@@ -143,11 +148,14 @@ export async function getTrainingCourse(courseId: string): Promise<TrainingCours
         title: m.title,
         description: m.description,
         type: m.type,
-        fileUrl: await resolveStorageUrl(m.fileUrl, m.fileKey),
+        fileUrl: m.type === "ASSESSMENT" || !m.fileUrl ? "" : await resolveStorageUrl(m.fileUrl, m.fileKey),
         fileKey: m.fileKey,
         fileSize: m.fileSize,
         mimeType: m.mimeType,
         durationSeconds: m.durationSeconds,
+        assessmentId: m.assessmentId,
+        passScorePercent: m.passScorePercent,
+        assessment: m.assessment ?? null,
         order: m.order,
         createdAt: m.createdAt,
       }))

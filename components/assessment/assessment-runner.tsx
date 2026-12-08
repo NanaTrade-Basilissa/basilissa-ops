@@ -13,8 +13,7 @@ import {
 } from "lucide-react";
 import type { AssessmentQuestionKind } from "@prisma/client";
 import type { AnswerState, SubmitState } from "@/lib/modules/assessments/actions";
-import type { ExamConfig } from "@/lib/modules/assessments/taking";
-import type { IntegrityEvent } from "@/lib/modules/assessments/exam-utils";
+import type { ExamConfig, IntegrityEvent } from "@/lib/modules/assessments/constants";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";

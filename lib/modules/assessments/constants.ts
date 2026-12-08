@@ -24,3 +24,35 @@ export const MAX_FREE_TEXT_LENGTH = 4000;
  * found in an inbox months later does not still work.
  */
 export const DEFAULT_INVITATION_TTL_HOURS = 168;
+
+export type IntegrityEventType = "APP_SWITCH" | "SCREENSHOT_DETECTED";
+
+export type IntegrityEvent = {
+  type: IntegrityEventType;
+  leftAt: string;
+  returnedAt?: string;
+  durationMs?: number;
+  questionIndex?: number;
+};
+
+export type ExamConfig = {
+  secondsPerQuestion: number | null;
+  oneQuestionAtATime: boolean;
+  enforceAppSwitchLimit: boolean;
+  blockCopySelect: boolean;
+  currentQuestionIndex: number;
+  currentQuestionStartedAt: string | null;
+  appSwitchCount: number;
+  totalQuestions: number;
+};
+
+export function parseIntegrityEvents(raw: unknown): IntegrityEvent[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (item): item is IntegrityEvent =>
+      Boolean(item) &&
+      typeof item === "object" &&
+      typeof (item as IntegrityEvent).type === "string" &&
+      typeof (item as IntegrityEvent).leftAt === "string",
+  );
+}

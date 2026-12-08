@@ -1703,9 +1703,10 @@ model Assessment {
   /// already-recorded result down with it the way a hard delete would.
   deletedAt DateTime?
 
-  sections    AssessmentSection[]
-  invitations AssessmentInvitation[]
-  trainingCourses TrainingCourse[]
+  sections          AssessmentSection[]
+  invitations       AssessmentInvitation[]
+  trainingCourses   TrainingCourse[]
+  trainingMaterials TrainingMaterial[]
 
   @@index([status, createdAt])
   @@index([deletedAt])
@@ -2375,6 +2376,7 @@ enum TrainingMaterialType {
   VIDEO
   IMAGE
   PDF
+  ASSESSMENT
 }
 
 enum TrainingAssignmentStatus {
@@ -2427,15 +2429,18 @@ model TrainingMaterial {
   courseId        String
   course          TrainingCourse       @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
-  title           String
-  description     String?
-  type            TrainingMaterialType
-  fileUrl         String               // Direct CDN / R2 public URL
-  fileKey         String               // R2 storage key (for deletion/presigned operations)
-  fileSize        Int?                 // File size in bytes
-  mimeType        String?              // e.g. "video/mp4", "image/png", "application/pdf"
-  durationSeconds Int?                 // For video
-  order           Int                  @default(0)
+  title            String
+  description      String?
+  type             TrainingMaterialType
+  fileUrl          String               @default("") // Direct CDN / R2 public URL (empty for ASSESSMENT)
+  fileKey          String               @default("") // R2 storage key (empty for ASSESSMENT)
+  fileSize         Int?                 // File size in bytes
+  mimeType         String?              // e.g. "video/mp4", "image/png", "application/pdf"
+  durationSeconds  Int?                 // For video
+  assessmentId     String?              // Linked Assessment when type = ASSESSMENT
+  assessment       Assessment?          @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  passScorePercent Int?                 // Optional pass mark override for ASSESSMENT material
+  order            Int                  @default(0)
 
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt

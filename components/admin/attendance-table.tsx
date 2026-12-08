@@ -133,9 +133,11 @@ export function AttendanceTable({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
-  useEffect(() => {
+  const [prevExceptionsOnly, setPrevExceptionsOnly] = useState(exceptionsOnly);
+  if (prevExceptionsOnly !== exceptionsOnly) {
+    setPrevExceptionsOnly(exceptionsOnly);
     if (exceptionsOnly) setStatusFilter("needs_attention");
-  }, [exceptionsOnly]);
+  }
 
   // Live mode automatically switches the roster into the animated grid layout + 10s polling
   const liveActive =
@@ -143,10 +145,11 @@ export function AttendanceTable({
     searchParams.get("view") === "live" ||
     (isLive && searchParams.size === 0);
   const [liveMode, setLiveMode] = useState(liveActive);
-
-  useEffect(() => {
+  const [prevLiveActive, setPrevLiveActive] = useState(liveActive);
+  if (prevLiveActive !== liveActive) {
+    setPrevLiveActive(liveActive);
     setLiveMode(liveActive);
-  }, [liveActive]);
+  }
 
   useEffect(() => {
     if (!liveMode) return;

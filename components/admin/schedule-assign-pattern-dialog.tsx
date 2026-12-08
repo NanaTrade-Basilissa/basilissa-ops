@@ -55,23 +55,27 @@ export function ScheduleAssignPatternDialog({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>(targetEmployee ? [targetEmployee.id] : []);
 
-  useEffect(() => {
+  const [prevWeekStartKey, setPrevWeekStartKey] = useState(weekStartKey);
+  if (prevWeekStartKey !== weekStartKey) {
+    setPrevWeekStartKey(weekStartKey);
     setStartDateKey(weekStartKey);
-  }, [weekStartKey]);
+  }
 
-  useEffect(() => {
-    if (patternId !== "" && !patterns.some((p) => p.id === patternId)) {
-      setPatternId(patterns[0]?.id ?? "");
-    }
-  }, [patterns, patternId]);
+  const effectivePatternId =
+    patternId !== "" && !patterns.some((p) => p.id === patternId)
+      ? (patterns[0]?.id ?? "")
+      : patternId;
 
-  useEffect(() => {
+  const targetResetKey = `${branchId}:${targetEmployee?.id ?? ""}`;
+  const [prevTargetResetKey, setPrevTargetResetKey] = useState(targetResetKey);
+  if (prevTargetResetKey !== targetResetKey) {
+    setPrevTargetResetKey(targetResetKey);
     setSelected(targetEmployee ? [targetEmployee.id] : []);
     setQuery("");
-  }, [branchId, targetEmployee]);
+  }
 
-  const pattern = patterns.find((p) => p.id === patternId);
-  const ending = patternId === "";
+  const pattern = patterns.find((p) => p.id === effectivePatternId);
+  const ending = effectivePatternId === "";
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();

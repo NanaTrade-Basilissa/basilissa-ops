@@ -208,16 +208,17 @@ async function main() {
         });
 
         syncedCount++;
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
         failedCount++;
         console.error(
-          `[-] FAILED [${i + 1}/${total}] ${empCode} (${empName}): ${err.message}`,
+          `[-] FAILED [${i + 1}/${total}] ${empCode} (${empName}): ${message}`,
         );
         await prisma.attendanceDay.update({
           where: { id: day.id },
           data: {
             odooSyncStatus: OdooSyncStatus.FAILED,
-            odooSyncError: err.message,
+            odooSyncError: message,
           },
         });
       }

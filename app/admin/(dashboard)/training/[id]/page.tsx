@@ -18,9 +18,8 @@ import { prisma } from "@/lib/platform/prisma";
 import { requirePermission } from "@/lib/modules/identity/server";
 import { getTrainingCourse, getCourseAssignments } from "@/lib/modules/training/queries";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CourseMaterialsUploader } from "@/components/admin/training/course-materials-uploader";
+import { PageTabs } from "@/components/admin/page-shell";
+import { CourseAddMaterialMenu } from "@/components/admin/training/course-add-material-menu";
 import { CourseMaterialsList } from "@/components/admin/training/course-materials-list";
 import { CourseAssignmentsTable } from "@/components/admin/training/course-assignments-table";
 import { CourseEditDialog } from "@/components/admin/training/course-edit-dialog";
@@ -34,11 +33,15 @@ export const dynamic = "force-dynamic";
 
 export default async function CourseDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
   await requirePermission("training:read");
   const { id } = await params;
+  const { tab } = await searchParams;
+  const activeTab = tab === "assignments" ? "assignments" : "materials";
 
   const [course, assignments, rawEmployees, assessments] = await Promise.all([
     getTrainingCourse(id),
@@ -155,7 +158,7 @@ export default async function CourseDetailPage({
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <CourseEditDialog course={course} assessments={assessments} />
             <CourseHeaderActions
               courseId={course.id}
@@ -193,46 +196,54 @@ export default async function CourseDetailPage({
         </div>
       </div>
 
-      {/* Main Tabs */}
-      <Tabs defaultValue="materials" className="space-y-4">
-        <TabsList className="bg-muted/60 p-1">
-          <TabsTrigger value="materials" className="gap-2 text-xs">
-            <FileText className="size-3.5" />
-            Course Materials ({course.materials.length})
-          </TabsTrigger>
-          <TabsTrigger value="assignments" className="gap-2 text-xs">
-            <Users className="size-3.5" />
-            Assigned Staff & Compliance ({assignments.length})
-          </TabsTrigger>
-        </TabsList>
-
-        {/* Tab 1: Materials (Upload & List) */}
-        <TabsContent value="materials" className="space-y-6">
-          <CourseMaterialsUploader courseId={course.id} />
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">
-                Course Materials ({course.materials.length})
-              </h3>
-              <span className="text-xs text-muted-foreground">
-                Delivered in this order on mobile app
-              </span>
-            </div>
-            <CourseMaterialsList materials={course.materials} />
-          </div>
-        </TabsContent>
-
-        {/* Tab 2: Assignments & Compliance */}
-        <TabsContent value="assignments" className="space-y-4">
-          <CourseAssignmentsTable
-            courseId={course.id}
-            assignments={assignments}
-            totalMaterials={course.materials.length}
-            maxQuizAttempts={course.maxQuizAttempts}
-            availableEmployees={availableEmployees}
+      {/* Main Tabs — matches Shifts & Rota PageTabs underline style */}
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
+          <PageTabs
+            ariaLabel="Training course views"
+            items={[
+              {
+                href: `/admin/training/${course.id}?tab=materials`,
+                label: `Course Materials (${course.materials.length})`,
+                active: activeTab === "materials",
+              },
+              {
+                href: `/admin/training/${course.id}?tab=assignments`,
+                label: `Assigned Staff & Compliance (${assignments.length})`,
+                active: activeTab === "assignments",
+              },
+            ]}
           />
-        </TabsContent>
-      </Tabs>
+          {activeTab === "materials" && (
+            <div className="pb-2">
+              <CourseAddMaterialMenu courseId={course.id} assessments={assessments} />
+            </div>
+          )}
+        </div>
+
+        {activeTab === "materials" ? (
+          <div className="space-y-3">
+            {course.materials.length > 1 && (
+              <div className="flex justify-end">
+                <span className="text-xs text-muted-foreground">
+                  Drag items to arrange delivery order on mobile app
+                </span>
+              </div>
+            )}
+            <CourseMaterialsList courseId={course.id} materials={course.materials} />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <CourseAssignmentsTable
+              courseId={course.id}
+              assignments={assignments}
+              totalMaterials={course.materials.length}
+              maxQuizAttempts={course.maxQuizAttempts}
+              availableEmployees={availableEmployees}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

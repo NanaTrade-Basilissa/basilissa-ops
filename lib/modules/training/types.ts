@@ -32,6 +32,13 @@ export type TrainingMaterialItem = {
   fileSize: number | null;
   mimeType: string | null;
   durationSeconds: number | null;
+  assessmentId: string | null;
+  passScorePercent: number | null;
+  assessment?: {
+    id: string;
+    title: string;
+    status: string;
+  } | null;
   order: number;
   createdAt: Date;
 };

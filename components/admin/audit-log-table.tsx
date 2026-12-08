@@ -13,13 +13,14 @@ import {
   Shield,
   User as UserIcon,
 } from "lucide-react";
-import type { AuditLogSearchResult, AuditLogItem } from "@/lib/modules/identity/constants";
 import {
   extractAuditDetails,
   extractAuditDiffs,
   formatAuditEntry,
   type AuditCategoryTone,
-} from "@/lib/modules/identity/audit-format";
+  type AuditLogSearchResult,
+  type AuditLogItem,
+} from "@/lib/modules/identity/constants";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
