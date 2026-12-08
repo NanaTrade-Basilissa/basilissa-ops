@@ -33,6 +33,7 @@ const TYPE_FILTERS = [
   { id: "assessments.invitation_send", label: "Assessment Invites" },
   { id: "aptitude.invitation_send", label: "Aptitude Invites" },
   { id: "aptitude.candidate_result_send", label: "Aptitude Candidate Results" },
+  { id: "training.assignment_email", label: "Training Assignments" },
 ] as const;
 
 export default async function EmailQueuePage({

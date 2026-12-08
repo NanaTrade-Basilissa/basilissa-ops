@@ -64,6 +64,7 @@ export const EMAIL_JOB_TYPES = [
   "aptitude.invitation_send",
   "aptitude.notify_hr",
   "aptitude.candidate_result_send",
+  "training.assignment_email",
 ] as const;
 
 export type EmailJobType = (typeof EMAIL_JOB_TYPES)[number];

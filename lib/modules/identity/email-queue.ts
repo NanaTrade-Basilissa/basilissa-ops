@@ -108,6 +108,25 @@ export function parseEmailJobPayload(type: string, rawPayload: unknown): {
       };
     }
 
+    case "training.assignment_email": {
+      const email =
+        typeof payload.employeeEmail === "string"
+          ? payload.employeeEmail
+          : typeof payload.email === "string"
+          ? payload.email
+          : "Unknown recipient";
+      const courseTitle =
+        typeof payload.courseTitle === "string" ? payload.courseTitle : "Training Course";
+      const firstName = typeof payload.firstName === "string" ? payload.firstName : "";
+      const lastName = typeof payload.lastName === "string" ? payload.lastName : "";
+      const name = `${firstName} ${lastName}`.trim();
+      return {
+        typeLabel: "Training Assignment",
+        recipient: email,
+        subject: name ? `Training: ${courseTitle} (${name})` : `Training: ${courseTitle}`,
+      };
+    }
+
     default:
       return {
         typeLabel: type,
@@ -300,6 +319,10 @@ export async function resendEmailJob(
 
     if (job.type === "aptitude.candidate_result_send") {
       rawPayload.overrideEmail = newEmail;
+    }
+
+    if (job.type === "training.assignment_email") {
+      rawPayload.employeeEmail = newEmail;
     }
   }
 

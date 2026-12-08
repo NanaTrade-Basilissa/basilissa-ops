@@ -33,6 +33,7 @@ export function categorizeJob(type: string): { category: JobCategory; typeLabel:
       "aptitude.invitation_send": "Aptitude Invitation",
       "aptitude.notify_hr": "Aptitude HR Result",
       "aptitude.candidate_result_send": "Aptitude Candidate Result",
+      "training.assignment_email": "Training Assignment Email",
     };
     return {
       category: "email",
