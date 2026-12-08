@@ -4,8 +4,11 @@ import { prisma } from "@/lib/platform/prisma";
 import { scoped } from "@/lib/platform/logger";
 import { createInboxNotifications } from "@/lib/platform/inbox";
 import { sendEmployeePushNotification } from "@/lib/platform/push";
-import { sendEmail } from "@/lib/platform/email";
-import { getEnv } from "@/lib/platform/env";
+import {
+  enqueueTrainingAssignmentEmails,
+  sendSingleTrainingAssignmentEmail,
+  type TrainingAssignmentEmailPayload,
+} from "./jobs";
 
 const log = scoped("training:notifications");
 
@@ -104,55 +107,42 @@ export async function notifyTrainingAssignment({
     }
   }
 
-  // 4. Email Notifications (only if employee has an email address)
+  // 4. Email Notifications (immediate for small manual batches <= 5; rate-limited
+  // background queue at 8 per 15 min for larger rollouts so Gmail SMTP never throttles)
   let emailCount = 0;
-  const employeesWithEmail = employees.filter((e) => Boolean(e.email?.trim()));
+  const emailPayloads: TrainingAssignmentEmailPayload[] = employees
+    .filter((e) => Boolean(e.email?.trim()))
+    .map((emp) => ({
+      courseId,
+      courseTitle,
+      employeeId: emp.id,
+      employeeEmail: emp.email!.trim(),
+      firstName: emp.firstName,
+      lastName: emp.lastName,
+      dueDateFormatted,
+      category,
+      estimatedMinutes,
+    }));
 
-  for (const emp of employeesWithEmail) {
-    try {
-      const email = emp.email!.trim();
-      const fullName = `${emp.firstName} ${emp.lastName}`.trim();
-      const appUrl = getEnv().NEXT_PUBLIC_APP_URL || "https://ops.basilissagh.com";
-
-      const lines: string[] = [
-        `Hello ${emp.firstName},`,
-        "",
-        `A new training course has been assigned to you by the HR & Operations team:`,
-        `Course: "${courseTitle}"`,
-      ];
-      if (category) lines.push(`Category: ${category}`);
-      if (estimatedMinutes) lines.push(`Estimated Duration: ~${estimatedMinutes} minutes`);
-      if (dueDateFormatted) lines.push(`Due Date: ${dueDateFormatted}`);
-      lines.push(
-        "",
-        `Please open your Basilissa Staff Mobile App, go to the Training Hub, and complete your learning materials and attached assessment.`,
-      );
-
-      const sendResult = await sendEmail({
-        to: [email],
-        from: "Basilissa HR",
-        recipientName: fullName,
-        subject: `New Training Course: ${courseTitle}`,
-        template: "generic",
-        data: {
-          heading: "NEW TRAINING ASSIGNED",
-          message: lines.join("\n"),
-          buttonText: "Open Training Hub",
-          buttonUrl: `${appUrl}/admin/training`,
-          from: "Basilissa HR & Training",
-        },
-        idempotencyKey: `training-assign:${courseId}:${emp.id}`,
-        context: {
-          courseId,
-          employeeId: emp.id,
-        },
-      });
-
-      if (sendResult.status === "sent") {
-        emailCount++;
+  if (emailPayloads.length > 0 && emailPayloads.length <= 5) {
+    for (const payload of emailPayloads) {
+      try {
+        const sendResult = await sendSingleTrainingAssignmentEmail(payload);
+        if (sendResult.status === "sent") {
+          emailCount++;
+        }
+      } catch (err) {
+        log.warn("Failed to send training email to employee", {
+          employeeId: payload.employeeId,
+          error: err,
+        });
       }
+    }
+  } else if (emailPayloads.length > 5) {
+    try {
+      emailCount = await enqueueTrainingAssignmentEmails(emailPayloads);
     } catch (err) {
-      log.warn("Failed to send training email to employee", { employeeId: emp.id, error: err });
+      log.error("Failed to enqueue training assignment emails", { courseId, error: err });
     }
   }
 
@@ -162,6 +152,7 @@ export async function notifyTrainingAssignment({
     inboxCount,
     pushCount,
     emailCount,
+    emailMode: emailPayloads.length > 5 ? "queued_rate_limited" : "immediate",
   });
 
   return { inboxCount, pushCount, emailCount };

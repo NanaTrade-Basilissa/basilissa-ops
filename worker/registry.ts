@@ -49,6 +49,10 @@ export const HANDLERS: Record<string, JobHandler> = {
     const { handleFileProcessPreview } = await import("@/lib/modules/files/jobs");
     return handleFileProcessPreview(payload, context);
   },
+  "training.assignment_email": async (payload, context) => {
+    const { handleTrainingAssignmentEmail } = await import("@/lib/modules/training/jobs");
+    return handleTrainingAssignmentEmail(payload, context);
+  },
 };
 
 export function resolveHandler(type: string): JobHandler | undefined {
