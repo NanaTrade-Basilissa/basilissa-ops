@@ -7,6 +7,7 @@ const mockDeviceFindFirst = vi.fn();
 const mockDeviceCreate = vi.fn();
 const mockDeviceUpsert = vi.fn();
 const mockDeviceUpdateMany = vi.fn();
+const mockDeviceUpdate = vi.fn();
 const mockRecordAudit = vi.fn();
 
 vi.mock("@/lib/platform/audit", () => ({
@@ -25,6 +26,7 @@ vi.mock("@/lib/platform/prisma", () => ({
       create: (...args: unknown[]) => mockDeviceCreate(...args),
       upsert: (...args: unknown[]) => mockDeviceUpsert(...args),
       updateMany: (...args: unknown[]) => mockDeviceUpdateMany(...args),
+      update: (...args: unknown[]) => mockDeviceUpdate(...args),
     },
   },
 }));
@@ -253,6 +255,119 @@ describe("mobile-auth 6-digit OTP", () => {
         entityId: "emp_kwame_001",
       })
     );
+  });
+
+  async function setUpKwameLogin() {
+    mockEmployeeFindFirst.mockResolvedValueOnce({
+      id: "emp_kwame_001",
+      phone: "+233244111222",
+      firstName: "Kwame",
+      lastName: "Mensah",
+      status: "ACTIVE",
+    });
+    const requestResult = await requestMobileOtp("0244111222");
+    mockEmployeeFindUnique.mockResolvedValueOnce({
+      id: "emp_kwame_001",
+      employeeCode: "BAS-ACC-001",
+      firstName: "Kwame",
+      lastName: "Mensah",
+      phone: "+233244111222",
+      status: "ACTIVE",
+      branchAssignments: [],
+    });
+    return requestResult;
+  }
+
+  it("moves an existing install-ID binding to the hardware ID when the app sends the old ID as legacyDeviceId", async () => {
+    const requestResult = await setUpKwameLogin();
+
+    // Rule 1: hardware ID not bound to anyone else
+    mockDeviceFindFirst.mockResolvedValueOnce(null);
+    // Rule 2: Kwame's binding is under the old random install ID
+    mockDeviceFindFirst.mockResolvedValueOnce({
+      id: "dev_identity_kwame",
+      employeeId: "emp_kwame_001",
+      externalId: "hw_android_old-random-uuid",
+      revokedAt: null,
+    });
+    mockDeviceUpdate.mockResolvedValueOnce({
+      id: "dev_identity_kwame",
+      employeeId: "emp_kwame_001",
+      externalId: "hw_android_aid_dd96dec43fb81c97",
+      revokedAt: null,
+    });
+
+    const verifyResult = await verifyMobileOtp({
+      phone: "0244111222",
+      code: requestResult.debugOtp!,
+      challengeToken: requestResult.challengeToken!,
+      deviceId: "hw_android_aid_dd96dec43fb81c97",
+      legacyDeviceId: "hw_android_old-random-uuid",
+    });
+
+    expect(verifyResult.ok).toBe(true);
+    expect(mockDeviceUpdate).toHaveBeenCalledWith({
+      where: { id: "dev_identity_kwame" },
+      data: { externalId: "hw_android_aid_dd96dec43fb81c97", deviceId: "hw_android_aid_dd96dec43fb81c97" },
+    });
+    expect(mockDeviceCreate).not.toHaveBeenCalled();
+    expect(mockRecordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "security.device_identity_upgraded", entityId: "emp_kwame_001" })
+    );
+    const payload = JSON.parse(open(verifyResult.deviceToken!, "mobile-session"));
+    expect(payload.deviceId).toBe("hw_android_aid_dd96dec43fb81c97");
+  });
+
+  it("still blocks a different phone even when it sends a legacyDeviceId that does not match the binding", async () => {
+    const requestResult = await setUpKwameLogin();
+
+    mockDeviceFindFirst.mockResolvedValueOnce(null);
+    mockDeviceFindFirst.mockResolvedValueOnce({
+      id: "dev_identity_kwame",
+      employeeId: "emp_kwame_001",
+      externalId: "hw_android_aid_first_phone",
+      revokedAt: null,
+    });
+
+    const verifyResult = await verifyMobileOtp({
+      phone: "0244111222",
+      code: requestResult.debugOtp!,
+      challengeToken: requestResult.challengeToken!,
+      deviceId: "hw_android_aid_second_phone",
+      legacyDeviceId: "hw_android_some-other-uuid",
+    });
+
+    expect(verifyResult.ok).toBe(false);
+    expect(verifyResult.error).toBe("EMPLOYEE_ALREADY_BOUND");
+    expect(mockDeviceUpdate).not.toHaveBeenCalled();
+  });
+
+  it("lets the bound phone sign back in after sign-out with the same hardware ID", async () => {
+    const requestResult = await setUpKwameLogin();
+
+    mockDeviceFindFirst.mockResolvedValueOnce({
+      id: "dev_identity_kwame",
+      employeeId: "emp_kwame_001",
+      externalId: "hw_android_aid_dd96dec43fb81c97",
+      revokedAt: null,
+    });
+    mockDeviceFindFirst.mockResolvedValueOnce({
+      id: "dev_identity_kwame",
+      employeeId: "emp_kwame_001",
+      externalId: "hw_android_aid_dd96dec43fb81c97",
+      revokedAt: null,
+    });
+
+    const verifyResult = await verifyMobileOtp({
+      phone: "0244111222",
+      code: requestResult.debugOtp!,
+      challengeToken: requestResult.challengeToken!,
+      deviceId: "hw_android_aid_dd96dec43fb81c97",
+    });
+
+    expect(verifyResult.ok).toBe(true);
+    expect(mockDeviceUpdate).not.toHaveBeenCalled();
+    expect(mockDeviceCreate).not.toHaveBeenCalled();
   });
 
   it("normalizes Ghana phone numbers with formatGhanaTel", async () => {

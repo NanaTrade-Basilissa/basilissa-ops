@@ -16,6 +16,7 @@ const verifyOtpSchema = z
     otp: z.string().optional(),
     challengeToken: z.string().optional(),
     deviceId: z.string().optional(),
+    legacyDeviceId: z.string().max(200).optional(),
     deviceName: z.string().optional(),
     platform: z.string().optional(),
   })
@@ -44,6 +45,7 @@ const verifyOtpSchema = z
       code: rawCode,
       challengeToken: data.challengeToken || undefined,
       deviceId: rawDeviceId,
+      legacyDeviceId: data.legacyDeviceId?.trim() || undefined,
       deviceName: data.deviceName,
     };
   })

@@ -39,6 +39,12 @@ export interface VerifyOtpInput {
   code: string;
   challengeToken?: string;
   deviceId?: string;
+  /**
+   * The random install ID older app versions bound the phone by. Sent by newer
+   * apps alongside the hardware-based `deviceId` so an existing binding can be
+   * carried over instead of locking the person out. See `verifyMobileOtp`.
+   */
+  legacyDeviceId?: string;
   deviceName?: string;
 }
 
@@ -393,13 +399,52 @@ export async function verifyMobileOtp(input: VerifyOtpInput): Promise<VerifyOtpR
   }
 
   // Rule 2: An employee can only have ONE active mobile phone registered.
-  const existingEmployeeBinding = await prisma.employeeDeviceIdentity.findFirst({
+  let existingEmployeeBinding = await prisma.employeeDeviceIdentity.findFirst({
     where: {
       providerType: ProviderType.MOBILE_APP,
       employeeId: employee.id,
       revokedAt: null,
     },
   });
+
+  // Moving off random install IDs. Older apps bound a phone by a random ID kept
+  // in app storage, which is lost on reinstall or "Clear storage" — and the
+  // same phone then looked like a second one. Newer apps send the phone's
+  // hardware ID plus that old install ID. A binding made under the old ID is
+  // this same phone, so it is moved to the hardware ID once, here, rather than
+  // making IT release everyone. Rule 1 above has already confirmed the
+  // hardware ID is not bound to anyone else.
+  const legacyDeviceId = input.legacyDeviceId?.trim() || null;
+  if (
+    !isReviewDemo &&
+    existingEmployeeBinding &&
+    legacyDeviceId &&
+    legacyDeviceId !== deviceId &&
+    existingEmployeeBinding.externalId === legacyDeviceId
+  ) {
+    existingEmployeeBinding = await prisma.employeeDeviceIdentity.update({
+      where: { id: existingEmployeeBinding.id },
+      data: { externalId: deviceId, deviceId },
+    });
+
+    log.info("Mobile device binding moved from install ID to hardware ID", {
+      employeeId: employee.id,
+      previousDeviceId: legacyDeviceId,
+      deviceId,
+    });
+
+    try {
+      await recordAudit({
+        actor: SYSTEM_ACTOR,
+        action: "security.device_identity_upgraded",
+        entityType: "employee",
+        entityId: employee.id,
+        metadata: { previousDeviceId: legacyDeviceId, newDeviceId: deviceId },
+      });
+    } catch (auditErr) {
+      log.warn("Failed to write audit log for device identity upgrade", { auditErr });
+    }
+  }
 
   if (!isReviewDemo && existingEmployeeBinding && existingEmployeeBinding.externalId !== deviceId) {
     log.warn("Employee multi-device attempt: employee already has active device binding", {
