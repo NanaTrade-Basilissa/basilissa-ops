@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import dynamic from "next/dynamic";
 import {
   Copy,
   ExternalLink,
@@ -9,7 +10,7 @@ import {
   Navigation,
   Pencil,
   Power,
-  ShieldCheck,
+  Wifi,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardAction } from "@/components/ui/card";
@@ -17,6 +18,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BranchGeofenceDialog } from "@/components/admin/branch-geofence-dialog";
 import { toggleGeofenceEnabled, updateBranchGeofence } from "@/lib/modules/branches/actions";
+
+const GeofenceMap = dynamic(
+  () => import("@/components/admin/geofence-map").then((m) => m.GeofenceMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center bg-muted/30 text-xs text-muted-foreground">
+        Loading interactive map...
+      </div>
+    ),
+  },
+);
 
 interface BranchGeofenceCardProps {
   branch: {
@@ -147,174 +160,140 @@ export function BranchGeofenceCard({ branch, canWrite }: BranchGeofenceCardProps
         </div>
       </CardHeader>
 
-      <CardContent className="p-5">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left Column: Metrics & Rule Summary */}
-          <div className="space-y-4 lg:col-span-6 flex flex-col justify-between">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {/* GPS Coordinates Pod */}
-              <div className="rounded-xl border border-border/50 bg-slate-50/70 p-3.5 space-y-1.5">
-                <div className="flex items-center justify-between text-xs text-muted-foreground font-medium">
-                  <span className="flex items-center gap-1.5">
-                    <MapPin className="size-3.5 text-foreground" />
-                    GPS Coordinates
+      <CardContent className="p-0">
+        {hasCoords ? (
+          <div>
+            {/* Compact Top Settings Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/20 px-5 py-3 text-xs">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <div className="flex items-center gap-1.5">
+                  <MapPin className="size-3.5 text-muted-foreground" />
+                  <span className="font-mono font-semibold text-foreground">
+                    {lat.toFixed(5)}, {lng.toFixed(5)}
                   </span>
-                  {hasCoords && (
-                    <button
-                      type="button"
-                      onClick={copyCoords}
-                      className="hover:text-foreground transition-colors"
-                      title="Copy coordinates"
-                    >
-                      <Copy className="size-3" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={copyCoords}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                    title="Copy coordinates"
+                  >
+                    <Copy className="size-3" />
+                  </button>
                 </div>
-                <div className="font-mono text-sm font-semibold text-foreground">
-                  {hasCoords ? (
-                    `${lat.toFixed(5)}, ${lng.toFixed(5)}`
-                  ) : (
-                    <span className="text-xs text-muted-foreground font-sans font-normal italic">
-                      No coordinates set
-                    </span>
-                  )}
+
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`size-2.5 rounded-full ${
+                      branch.geofenceEnabled ? "bg-emerald-600" : "bg-amber-500"
+                    }`}
+                  />
+                  <span className="text-muted-foreground">Geofence:</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {branch.geofenceRadiusMeters}m
+                  </span>
                 </div>
-                <div className="text-[11px] text-muted-foreground truncate">
-                  {branch.location}
+
+                <div className="flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-full border border-dashed border-slate-500 bg-slate-500/20" />
+                  <span className="text-muted-foreground">GPS tolerance:</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    ±{branch.maxAcceptableAccuracyMeters}m
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Wifi className="size-3.5 text-muted-foreground" />
+                  <span className="text-muted-foreground">Wi-Fi BSSIDs:</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {(branch.wifiBssids ?? []).length}
+                  </span>
                 </div>
               </div>
 
-              {/* Radius Pod */}
-              <div className="rounded-xl border border-border/50 bg-slate-50/70 p-3.5 space-y-1.5">
-                <div className="text-xs text-muted-foreground font-medium flex items-center justify-between">
-                  <span>Geofence Radius</span>
-                  <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0">
-                    ±{branch.maxAcceptableAccuracyMeters}m GPS tolerance
-                  </Badge>
-                </div>
-                <div className="font-mono text-sm font-semibold text-foreground flex items-baseline gap-1">
-                  <span>{branch.geofenceRadiusMeters}</span>
-                  <span className="text-xs font-normal text-muted-foreground">meters perimeter</span>
-                </div>
-                <div className="text-[11px] text-muted-foreground">
-                  {branch.geofenceRadiusMeters <= 10
-                    ? "Tight / Desk perimeter"
-                    : branch.geofenceRadiusMeters <= 25
-                    ? "Office / Room perimeter"
-                    : branch.geofenceRadiusMeters <= 60
-                    ? "Compact / Kiosk perimeter"
-                    : branch.geofenceRadiusMeters <= 120
-                    ? "Standard Dine-In radius"
-                    : "Large branch / Mall perimeter"}
-                </div>
+              <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                <a
+                  href={osmFullUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
+                >
+                  OpenStreetMap <ExternalLink className="size-2.5" />
+                </a>
+                <a
+                  href={googleMapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
+                >
+                  Google Maps <ExternalLink className="size-2.5" />
+                </a>
               </div>
             </div>
 
-            {/* Architectural Rule Cards */}
-            <div className="rounded-xl border border-border/50 bg-slate-50/40 p-3.5 space-y-2.5">
-              <div className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                <ShieldCheck className="size-3.5 text-foreground" />
-                Clock-In Enforcement Rules
+            {/* Full-Width Interactive Map with Live Geofence & Tolerance Circles */}
+            <div className="relative h-[380px] w-full bg-muted/20">
+              <GeofenceMap
+                branchName={branch.name}
+                latitude={lat}
+                longitude={lng}
+                geofenceRadiusMeters={branch.geofenceRadiusMeters}
+                maxAcceptableAccuracyMeters={branch.maxAcceptableAccuracyMeters}
+                geofenceEnabled={branch.geofenceEnabled}
+              />
+
+              {/* Subtle floating legend on map */}
+              <div className="pointer-events-none absolute bottom-3 left-3 z-[400] flex flex-wrap items-center gap-3 rounded-lg border border-border/70 bg-white/95 px-3 py-1.5 text-[11px] font-medium text-foreground shadow-sm backdrop-blur-xs">
+                <span className="flex items-center gap-1.5">
+                  <span
+                    className={`size-2.5 rounded-full ${
+                      branch.geofenceEnabled ? "bg-emerald-600" : "bg-amber-500"
+                    }`}
+                  />
+                  Clock-in zone ({branch.geofenceRadiusMeters}m)
+                </span>
+                <span className="flex items-center gap-1.5 text-muted-foreground">
+                  <span className="size-2.5 rounded-full border border-dashed border-slate-500" />
+                  Max GPS tolerance (+{branch.maxAcceptableAccuracyMeters}m)
+                </span>
               </div>
-              <ul className="text-xs text-muted-foreground space-y-1.5 pl-1">
-                <li className="flex items-start gap-2">
-                  <span className="font-bold text-foreground shrink-0">•</span>
-                  <span>
-                    <strong className="text-foreground">Clock-IN (Arrival):</strong> Strictly verified. Rejects clock-in punches beyond the {branch.geofenceRadiusMeters}m boundary when geofencing is enabled.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="font-bold text-foreground shrink-0">•</span>
-                  <span>
-                    <strong className="text-foreground">Clock-OUT (Departure):</strong> Asymmetrically accepted from any location so worked shifts are never lost if staff leave the perimeter before punching out.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="font-bold text-foreground shrink-0">•</span>
-                  <span>
-                    <strong className="text-foreground">Anti-Spoofing:</strong> Simulated mock locations or readings fuzzier than {branch.maxAcceptableAccuracyMeters}m are rejected automatically.
-                  </span>
-                </li>
-              </ul>
             </div>
           </div>
-
-          {/* Right Column: Interactive Map Preview */}
-          <div className="lg:col-span-6">
-            {hasCoords ? (
-              <div className="space-y-2">
-                <div className="relative overflow-hidden rounded-xl border border-border/80 bg-muted/20 shadow-xs h-[230px]">
-                  <iframe
-                    title={`Map preview of ${branch.name}`}
-                    src={osmEmbedUrl}
-                    className="w-full h-full border-0 pointer-events-auto"
-                    loading="lazy"
-                  />
-                  {/* Floating perimeter badge */}
-                  <div className="absolute top-2 left-2 rounded-md bg-white/90 backdrop-blur-xs px-2 py-1 text-[10px] font-medium border border-border/70 shadow-xs flex items-center gap-1 text-foreground">
-                    <span className="size-2 rounded-full bg-primary" />
-                    {branch.geofenceRadiusMeters}m Geofence Center
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground px-1">
-                  <span>© OpenStreetMap contributors</span>
-                  <div className="flex items-center gap-3">
-                    <a
-                      href={osmFullUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
-                    >
-                      OpenStreetMap <ExternalLink className="size-2.5" />
-                    </a>
-                    <a
-                      href={googleMapsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
-                    >
-                      Google Maps <ExternalLink className="size-2.5" />
-                    </a>
-                  </div>
-                </div>
+        ) : (
+          <div className="p-5">
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/10 p-8 text-center h-[260px] space-y-3">
+              <div className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <MapPinOff className="size-5" />
               </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/10 p-8 text-center h-[230px] space-y-3">
-                <div className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                  <MapPinOff className="size-5" />
-                </div>
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-foreground">No GPS Coordinates Configured</p>
-                  <p className="text-xs text-muted-foreground max-w-xs">
-                    Set this branch&apos;s physical latitude and longitude so staff can clock in via mobile.
-                  </p>
-                </div>
-                {canWrite && (
-                  <BranchGeofenceDialog
-                    branchId={branch.id}
-                    branchName={branch.name}
-                    action={updateBranchGeofence.bind(null, branch.id)}
-                    defaultValues={{
-                      latitude: branch.latitude,
-                      longitude: branch.longitude,
-                      geofenceRadiusMeters: branch.geofenceRadiusMeters,
-                      maxAcceptableAccuracyMeters: branch.maxAcceptableAccuracyMeters,
-                      geofenceEnabled: branch.geofenceEnabled,
-                      wifiBssids: branch.wifiBssids ?? [],
-                    }}
-                    trigger={
-                      <Button size="sm" variant="outline" className="gap-1.5 text-xs">
-                        <MapPin className="size-3.5 text-primary" />
-                        Set Coordinates
-                      </Button>
-                    }
-                  />
-                )}
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-foreground">No GPS Coordinates Configured</p>
+                <p className="text-xs text-muted-foreground max-w-xs">
+                  Set this branch&apos;s physical latitude and longitude so staff can clock in via mobile.
+                </p>
               </div>
-            )}
+              {canWrite && (
+                <BranchGeofenceDialog
+                  branchId={branch.id}
+                  branchName={branch.name}
+                  action={updateBranchGeofence.bind(null, branch.id)}
+                  defaultValues={{
+                    latitude: branch.latitude,
+                    longitude: branch.longitude,
+                    geofenceRadiusMeters: branch.geofenceRadiusMeters,
+                    maxAcceptableAccuracyMeters: branch.maxAcceptableAccuracyMeters,
+                    geofenceEnabled: branch.geofenceEnabled,
+                    wifiBssids: branch.wifiBssids ?? [],
+                  }}
+                  trigger={
+                    <Button size="sm" variant="outline" className="gap-1.5 text-xs">
+                      <MapPin className="size-3.5 text-primary" />
+                      Set Coordinates
+                    </Button>
+                  }
+                />
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </CardContent>
     </Card>
   );
