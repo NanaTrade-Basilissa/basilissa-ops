@@ -387,6 +387,13 @@ model Employee {
   email     String?
   /// Also just contact info, same reasoning as `email`.
   phone     String?
+  /// Profile photo URL (approved via HR self-service or set by HR).
+  avatarUrl String?
+  /// Payroll bank account details (updated via HR-approved self-service).
+  bankName          String?
+  bankBranch        String?
+  bankAccountName   String?
+  bankAccountNumber String?
 
   hireDate        DateTime?
   probationEndDate DateTime?
@@ -412,6 +419,7 @@ model Employee {
   trainingAssignments    TrainingAssignment[]
   peerVouchesIssued      AttendancePeerVouch[] @relation("PeerVouchVoucher")
   peerVouchesRedeemed    AttendancePeerVouch[] @relation("PeerVouchRedeemer")
+  profileUpdateRequests  EmployeeProfileUpdateRequest[]
 
   @@index([status])
   @@index([masterSource])
@@ -2757,4 +2765,39 @@ model FeatureFlag {
   updatedAt   DateTime @updatedAt
 
   @@map("feature_flags")
+}
+
+enum ProfileUpdateRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Self-service employee profile/bank/photo update requests queued for HR approval.
+model EmployeeProfileUpdateRequest {
+  id                         String                     @id @default(cuid())
+  employeeId                 String
+  status                     ProfileUpdateRequestStatus @default(PENDING)
+  requestedFirstName         String?
+  requestedLastName          String?
+  requestedEmail             String?
+  requestedPhone             String?
+  requestedAvatarUrl         String?
+  requestedBankName          String?
+  requestedBankBranch        String?
+  requestedBankAccountName   String?
+  requestedBankAccountNumber String?
+  employeeNote               String?
+  reviewedById               String?
+  reviewedByName             String?
+  reviewedAt                 DateTime?
+  reviewNote                 String?
+  createdAt                  DateTime                   @default(now())
+  updatedAt                  DateTime                   @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, status])
+  @@index([status, createdAt])
+  @@map("employee_profile_update_requests")
 }

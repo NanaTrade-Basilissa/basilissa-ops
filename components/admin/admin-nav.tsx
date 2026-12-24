@@ -17,6 +17,7 @@ import {
   Shield,
   SlidersHorizontal,
   Store,
+  UserCheck,
   UserCog,
   Users,
   UtensilsCrossed,
@@ -109,6 +110,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "People",
     items: [
       { href: "/admin/employees", label: "Employees", icon: Users, exact: false, permission: "employee:read" },
+      { href: "/admin/profile-updates", label: "Profile Updates", icon: UserCheck, exact: false, permission: "employee:read" },
       {
         label: "Branches",
         icon: Store,
