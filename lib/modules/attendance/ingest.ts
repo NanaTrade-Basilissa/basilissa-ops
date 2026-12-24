@@ -335,34 +335,51 @@ export async function ingestEvent(
   return { ok: true, eventId, replayed: false, direction, workDateKey, day };
 }
 
-/** The employee's canonical events already owned by this work date. */
+/** The employee's canonical, non-voided events already owned by this work date. */
 async function loadDayEvents(employeeId: string, branchId: string, workDateKey: string) {
   const dayStart = new Date(`${workDateKey}T00:00:00.000Z`);
-  const rows = await prisma.attendanceEvent.findMany({
-    where: {
-      employeeId,
-      occurredAt: {
-        gte: new Date(dayStart.getTime() - 24 * 60 * 60_000),
-        lte: new Date(dayStart.getTime() + 48 * 60 * 60_000),
+  const [rows, corrections] = await Promise.all([
+    prisma.attendanceEvent.findMany({
+      where: {
+        employeeId,
+        occurredAt: {
+          gte: new Date(dayStart.getTime() - 24 * 60 * 60_000),
+          lte: new Date(dayStart.getTime() + 48 * 60 * 60_000),
+        },
       },
-    },
-    select: {
-      id: true,
-      direction: true,
-      occurredAt: true,
-      supersedesEventId: true,
-      supersededByEventId: true,
-      identityAssurance: true,
-      locationAssurance: true,
-      timeAssurance: true,
-    },
-  });
+      select: {
+        id: true,
+        direction: true,
+        occurredAt: true,
+        supersedesEventId: true,
+        supersededByEventId: true,
+        identityAssurance: true,
+        locationAssurance: true,
+        timeAssurance: true,
+      },
+    }),
+    prisma.attendanceCorrection.findMany({
+      where: {
+        employeeId,
+        workDate: dayStart,
+        operation: { in: ["VOID_EVENT", "ADJUST_TIME"] },
+        targetEventId: { not: null },
+      },
+      select: { targetEventId: true },
+    }),
+  ]);
+
+  const voidedIds = new Set(
+    corrections.map((c) => c.targetEventId).filter((id): id is string => Boolean(id)),
+  );
 
   const owned = await Promise.all(
-    rows.map(async (row) => ({
-      row,
-      key: await resolveWorkDate(employeeId, branchId, row.occurredAt),
-    })),
+    rows
+      .filter((row) => !voidedIds.has(row.id))
+      .map(async (row) => ({
+        row,
+        key: await resolveWorkDate(employeeId, branchId, row.occurredAt),
+      })),
   );
 
   return owned
