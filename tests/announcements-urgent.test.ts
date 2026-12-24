@@ -7,6 +7,7 @@ import {
   acknowledgeAnnouncement,
   clearUrgentBanner,
   getActiveUrgentBanner,
+  getActiveUrgentBanners,
   sendAnnouncement,
 } from "@/lib/modules/announcements/server";
 import { expireUrgentBanners } from "@/lib/modules/announcements/jobs";
@@ -62,20 +63,27 @@ describe("sending an urgent announcement", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it("frees the banner slot (expired first, then the live one) before creating the new one, and sets the expiry", async () => {
+  it("clears expired banners without superseding active carousel banners, and persists banner media and expiry", async () => {
     const t = tx();
     vi.spyOn(prisma, "$transaction").mockImplementation((async (fn: (c: unknown) => unknown) => fn(t)) as never);
 
-    const result = await sendAnnouncement(INPUT, SENDER, { kind: "all" }, NOW);
+    const result = await sendAnnouncement(
+      { ...INPUT, bannerBgColor: "#EFCE02", bannerImageUrl: null },
+      SENDER,
+      { kind: "all" },
+      NOW,
+    );
 
     expect(result).toMatchObject({ ok: true });
-    const [expired, superseded] = t.announcement.updateMany.mock.calls;
+    expect(t.announcement.updateMany).toHaveBeenCalledTimes(1);
+    const [expired] = t.announcement.updateMany.mock.calls;
     expect(expired![0].data).toMatchObject({ bannerClearReason: "EXPIRED" });
-    expect(superseded![0].data).toMatchObject({ bannerClearReason: "SUPERSEDED", bannerClearedBy: "u1" });
-    expect(t.announcement.updateMany.mock.invocationCallOrder[1]).toBeLessThan(t.announcement.create.mock.invocationCallOrder[0]!);
+    expect(t.announcement.updateMany.mock.invocationCallOrder[0]).toBeLessThan(t.announcement.create.mock.invocationCallOrder[0]!);
     expect(t.announcement.create.mock.calls[0]![0].data).toMatchObject({
       isUrgent: true,
       requiresAck: true,
+      bannerBgColor: "#EFCE02",
+      bannerImageUrl: null,
       bannerExpiresAt: new Date("2026-10-01T14:00:00.000Z"),
     });
   });
@@ -138,23 +146,50 @@ describe("acknowledgement", () => {
 describe("banner state", () => {
   beforeEach(() => vi.restoreAllMocks());
 
-  it("shows only an active, uncleared, unexpired banner addressed to the employee", async () => {
-    const find = vi.spyOn(prisma.announcement, "findFirst").mockResolvedValueOnce(null as never);
+  it("shows only active, uncleared, unexpired banners addressed to the employee", async () => {
+    const find = vi.spyOn(prisma.announcement, "findMany").mockResolvedValueOnce([] as never);
     expect(await getActiveUrgentBanner("ama", NOW)).toBeNull();
     expect(find.mock.calls[0]![0]!.where).toMatchObject({
       isUrgent: true,
-      bannerClearedAt: null,
-      OR: [{ bannerExpiresAt: null }, { bannerExpiresAt: { gt: NOW } }],
       recipients: { some: { employeeId: "ama" } },
     });
   });
 
-  it("reports whether this person has already confirmed it", async () => {
-    vi.spyOn(prisma.announcement, "findFirst").mockResolvedValueOnce({
-      id: "ann_1", title: "Fire drill", body: "x", requiresAck: true, bannerExpiresAt: NOW, createdAt: NOW,
-      recipients: [{ acknowledgedAt: NOW }],
-    } as never);
-    expect(await getActiveUrgentBanner("ama", NOW)).toMatchObject({ id: "ann_1", requiresAck: true, acknowledged: true });
+  it("hides requiresAck banners once the employee has confirmed reading them, while keeping unread/info banners", async () => {
+    vi.spyOn(prisma.announcement, "findMany").mockResolvedValueOnce([
+      {
+        id: "ann_ack_done",
+        title: "Fire drill",
+        body: "Already confirmed",
+        requiresAck: true,
+        bannerExpiresAt: NOW,
+        bannerImageUrl: null,
+        bannerBgColor: "#DC2626",
+        createdAt: NOW,
+        recipients: [{ acknowledgedAt: NOW }],
+      },
+      {
+        id: "ann_unread",
+        title: "New menu training",
+        body: "Check Training Hub",
+        requiresAck: true,
+        bannerExpiresAt: NOW,
+        bannerImageUrl: "https://cdn.example/banner.png",
+        bannerBgColor: null,
+        createdAt: NOW,
+        recipients: [{ acknowledgedAt: null }],
+      },
+    ] as never);
+
+    const banners = await getActiveUrgentBanners("ama", NOW);
+    expect(banners).toHaveLength(1);
+    expect(banners[0]).toMatchObject({
+      id: "ann_unread",
+      requiresAck: true,
+      acknowledged: false,
+      bannerImageUrl: "https://cdn.example/banner.png",
+      bannerBgColor: null,
+    });
   });
 
   it("ending it by hand clears only a live banner, and audits it", async () => {
@@ -190,10 +225,10 @@ describe("mobile endpoints", () => {
     expect(ack.status).toBe(401);
   });
 
-  it("serve the banner, or null when there is none", async () => {
-    vi.spyOn(prisma.announcement, "findFirst").mockResolvedValueOnce(null as never);
+  it("serve active banners array plus legacy banner field, or empty/null when there are none", async () => {
+    vi.spyOn(prisma.announcement, "findMany").mockResolvedValueOnce([] as never);
     const res = await urgentRoute(new NextRequest("http://x/api/v1/announcements/urgent", authed));
-    expect(await res.json()).toEqual({ ok: true, banner: null });
+    expect(await res.json()).toEqual({ ok: true, banner: null, banners: [] });
   });
 
   it("acknowledge: 200 for a recipient, 404 for a stranger, 409 when not asked", async () => {

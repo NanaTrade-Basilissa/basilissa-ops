@@ -111,9 +111,12 @@ export async function POST(request: NextRequest) {
   let duplicateCount = 0;
   let rejectedCount = 0;
 
-  // 3. Process each offline punch sequentially
+  // 3. Process each offline punch sequentially.
+  // Use the exact same clientPunchId as the online /punch route so if an online
+  // punch timed out on the phone after succeeding on the server, the offline
+  // sync retry is guaranteed idempotent and can never create a second punch.
   for (const p of sortedPunches) {
-    const idempotencyKey = `mobile-offline:${effectiveDeviceId}:${p.clientPunchId}`;
+    const idempotencyKey = p.clientPunchId;
 
     const punchResult = await recordMobilePunch({
       employeeId,

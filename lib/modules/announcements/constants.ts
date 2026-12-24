@@ -13,8 +13,19 @@ export const ANNOUNCEMENT_BODY_MAX = 2000;
 export const PUSH_BODY_PREVIEW_MAX = 140;
 
 /** How long an urgent banner stays up. A choice, not a free number, so a banner cannot be left up for weeks. */
-export const BANNER_HOURS = [4, 12, 24, 72] as const;
+export const BANNER_HOURS = [4, 12, 24, 72, 168] as const;
 export const DEFAULT_BANNER_HOURS = 24;
+
+/** Preset solid card colors for text-only urgent hero banners in the mobile carousel. */
+export const BANNER_BG_SWATCHES = [
+  { hex: "#18181B", label: "Charcoal" },
+  { hex: "#EFCE02", label: "Basilissa Yellow" },
+  { hex: "#DC2626", label: "Crimson" },
+  { hex: "#1D4ED8", label: "Royal Blue" },
+  { hex: "#15803D", label: "Forest Green" },
+  { hex: "#7E22CE", label: "Plum" },
+] as const;
+export const DEFAULT_BANNER_BG_COLOR = "#18181B";
 
 /**
  * SMS costs money for every message. A send that would text more people than this

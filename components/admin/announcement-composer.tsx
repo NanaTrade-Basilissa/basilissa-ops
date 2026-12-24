@@ -1,7 +1,22 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { AlertTriangle, CheckCheck, Loader2, Mail, Megaphone, MessageSquare, Send, Smartphone, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCheck,
+  Image as ImageIcon,
+  Loader2,
+  Mail,
+  Megaphone,
+  MessageSquare,
+  Palette,
+  Send,
+  Smartphone,
+  Trash2,
+  Upload,
+  Users,
+} from "lucide-react";
 import type { FormState } from "@/lib/platform/forms";
 import {
   previewAnnouncementAudienceAction,
@@ -12,7 +27,9 @@ import {
   ANNOUNCEMENT_BODY_MAX,
   ANNOUNCEMENT_TITLE_MAX,
   AUDIENCE_LABELS,
+  BANNER_BG_SWATCHES,
   BANNER_HOURS,
+  DEFAULT_BANNER_BG_COLOR,
   DEFAULT_BANNER_HOURS,
   MAX_SMS_RECIPIENTS,
   type AudienceKind,
@@ -45,6 +62,16 @@ function toggle(set: Set<string>, id: string, on: boolean): Set<string> {
   return next;
 }
 
+function isLightHexColor(hex: string): boolean {
+  const clean = hex.replace("#", "").trim();
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if ([r, g, b].some((n) => Number.isNaN(n))) return false;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
+}
+
 function FieldError({ message }: { message?: string }) {
   return message ? <p className="text-xs text-destructive">{message}</p> : null;
 }
@@ -67,8 +94,37 @@ export function AnnouncementComposer({ options }: { options: ComposeOptions }) {
   const [sendSms, setSendSms] = useState(false);
   const [isUrgent, setIsUrgent] = useState(false);
   const [bannerHours, setBannerHours] = useState<number>(DEFAULT_BANNER_HOURS);
+  const [bannerStyle, setBannerStyle] = useState<"color" | "image">("color");
+  const [bannerBgColor, setBannerBgColor] = useState<string>(DEFAULT_BANNER_BG_COLOR);
+  const [bannerImageUrl, setBannerImageUrl] = useState<string>("");
+  const [isUploadingBanner, setIsUploadingBanner] = useState(false);
+  const [bannerUploadError, setBannerUploadError] = useState<string | null>(null);
+  const bannerFileInputRef = useRef<HTMLInputElement>(null);
   const [requiresAck, setRequiresAck] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  async function handleBannerFileUpload(file: File) {
+    setIsUploadingBanner(true);
+    setBannerUploadError(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/announcements/upload-banner", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.publicUrl) {
+        setBannerUploadError(data?.error || "Could not upload image.");
+        return;
+      }
+      setBannerImageUrl(data.publicUrl);
+    } catch {
+      setBannerUploadError("Upload failed. Please try again.");
+    } finally {
+      setIsUploadingBanner(false);
+    }
+  }
 
   // The count is kept with the audience it was computed for, so choosing a
   // different audience never shows the previous one's number while the new one
@@ -401,35 +457,205 @@ export function AnnouncementComposer({ options }: { options: ComposeOptions }) {
                 <div className="space-y-0.5">
                   <Label htmlFor="isUrgent" className="flex items-center gap-1.5">
                     <Megaphone className="size-4" />
-                    Urgent: pin a banner in the app
+                    Urgent: pin a banner in the app carousel
                   </Label>
                   <p className="text-xs text-muted-foreground">
-                    Shown at the top of the app to everyone it reaches. Only one banner is up at a time.
+                    Shown in the swipeable hero carousel at the top of the app. Multiple banners can stay active at once.
                   </p>
                 </div>
                 {isUrgent && (
-                  <>
-                    <div className="flex items-center gap-2 text-sm">
-                      <span className="text-muted-foreground">Keep the banner for</span>
-                      <NativeSelect
-                        name="bannerHours"
-                        value={bannerHours}
-                        onChange={(e) => setBannerHours(Number(e.target.value))}
-                        className="w-32"
-                      >
-                        {BANNER_HOURS.map((hours) => (
-                          <option key={hours} value={hours}>
-                            {hours < 24 ? `${hours} hours` : `${hours / 24} ${hours === 24 ? "day" : "days"}`}
-                          </option>
-                        ))}
-                      </NativeSelect>
+                  <div className="mt-3 space-y-4 rounded-lg border bg-muted/20 p-4">
+                    <input
+                      type="hidden"
+                      name="bannerImageUrl"
+                      value={bannerStyle === "image" ? bannerImageUrl : ""}
+                    />
+                    <input
+                      type="hidden"
+                      name="bannerBgColor"
+                      value={bannerStyle === "color" ? bannerBgColor : ""}
+                    />
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="text-muted-foreground">Keep the banner for</span>
+                        <NativeSelect
+                          name="bannerHours"
+                          value={bannerHours}
+                          onChange={(e) => setBannerHours(Number(e.target.value))}
+                          className="w-32"
+                        >
+                          {BANNER_HOURS.map((hours) => (
+                            <option key={hours} value={hours}>
+                              {hours < 24 ? `${hours} hours` : `${hours / 24} ${hours === 24 ? "day" : "days"}`}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </div>
+
+                      <div className="inline-flex rounded-md border bg-background p-0.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setBannerStyle("color")}
+                          className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition ${
+                            bannerStyle === "color"
+                              ? "bg-foreground text-background"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <Palette className="size-3.5" />
+                          Color card
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBannerStyle("image")}
+                          className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition ${
+                            bannerStyle === "image"
+                              ? "bg-foreground text-background"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <ImageIcon className="size-3.5" />
+                          Image banner
+                        </button>
+                      </div>
                     </div>
-                    {options.activeUrgent && (
-                      <p className="text-xs text-amber-700 dark:text-amber-300">
-                        This replaces the banner that is up now: &ldquo;{options.activeUrgent.title}&rdquo;.
-                      </p>
+
+                    {bannerStyle === "color" ? (
+                      <div className="space-y-2">
+                        <Label className="text-xs text-muted-foreground">Card background color</Label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {BANNER_BG_SWATCHES.map((swatch) => {
+                            const selected = bannerBgColor.toLowerCase() === swatch.hex.toLowerCase();
+                            const light = isLightHexColor(swatch.hex);
+                            return (
+                              <button
+                                key={swatch.hex}
+                                type="button"
+                                title={swatch.label}
+                                onClick={() => setBannerBgColor(swatch.hex)}
+                                className={`flex size-8 items-center justify-center rounded-full border-2 transition ${
+                                  selected ? "scale-110 border-foreground" : "border-transparent"
+                                }`}
+                                style={{ backgroundColor: swatch.hex }}
+                                aria-label={swatch.label}
+                              >
+                                {selected && (
+                                  <Check className={`size-4 ${light ? "text-zinc-900" : "text-white"}`} />
+                                )}
+                              </button>
+                            );
+                          })}
+                          <label className="ml-1 inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+                            <span>Custom</span>
+                            <input
+                              type="color"
+                              value={bannerBgColor}
+                              onChange={(e) => setBannerBgColor(e.target.value)}
+                              className="size-4 cursor-pointer border-0 bg-transparent p-0"
+                            />
+                          </label>
+                        </div>
+                        <FieldError message={errors.bannerBgColor} />
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <Label className="text-xs text-muted-foreground">Banner image (JPG, PNG, WebP · max 5 MB)</Label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            ref={bannerFileInputRef}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleBannerFileUpload(file);
+                              e.target.value = "";
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isUploadingBanner}
+                            onClick={() => bannerFileInputRef.current?.click()}
+                          >
+                            {isUploadingBanner ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                              <Upload className="size-4" />
+                            )}
+                            {isUploadingBanner ? "Uploading..." : "Upload image"}
+                          </Button>
+                          {bannerImageUrl && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setBannerImageUrl("")}
+                            >
+                              <Trash2 className="size-4" />
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                        <Input
+                          type="url"
+                          placeholder="Or paste an image URL (https://...)"
+                          value={bannerImageUrl}
+                          onChange={(e) => setBannerImageUrl(e.target.value)}
+                        />
+                        {bannerUploadError && <FieldError message={bannerUploadError} />}
+                        <FieldError message={errors.bannerImageUrl} />
+                      </div>
                     )}
-                  </>
+
+                    {/* Live mobile carousel card preview */}
+                    <div className="space-y-1.5">
+                      <span className="text-xs font-medium text-muted-foreground">App carousel preview</span>
+                      {(() => {
+                        const showImage = bannerStyle === "image" && Boolean(bannerImageUrl);
+                        const lightBg = !showImage && isLightHexColor(bannerBgColor);
+                        return (
+                          <div
+                            className="relative flex h-[172px] w-full max-w-sm flex-col justify-between overflow-hidden rounded-2xl p-5 shadow-sm"
+                            style={{
+                              backgroundColor: showImage ? "#18181B" : bannerBgColor,
+                              color: showImage || !lightBg ? "#FFFFFF" : "#18181B",
+                            }}
+                          >
+                            {showImage && (
+                              <>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={bannerImageUrl}
+                                  alt="Banner preview"
+                                  className="absolute inset-0 size-full object-cover"
+                                />
+                                <div className="absolute inset-0 bg-black/45" />
+                              </>
+                            )}
+                            <div className="relative z-10 text-[11px] font-bold tracking-wider uppercase opacity-80">
+                              Announcement
+                            </div>
+                            <div className="relative z-10 space-y-1">
+                              <div className="line-clamp-2 text-lg font-extrabold leading-tight">
+                                {title.trim() || "Your banner headline"}
+                              </div>
+                              {!showImage && (
+                                <div className="line-clamp-2 text-xs opacity-80">
+                                  {body.trim() || "Short message preview appears here. Staff tap to read the full notice."}
+                                </div>
+                              )}
+                            </div>
+                            <div className="relative z-10 text-xs font-semibold opacity-80">
+                              {requiresAck ? "Includes “I've read this” button" : "Tap to read full message"}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
@@ -455,7 +681,7 @@ export function AnnouncementComposer({ options }: { options: ComposeOptions }) {
               {sendPush ? " Their phones will be alerted." : " It will appear in their notifications screen only."}
               {sendEmail && " It will be emailed."}
               {sendSms && shownPreview?.ok && ` It will be texted to about ${shownPreview.withPhone} people, which costs money.`}
-              {isUrgent && options.activeUrgent && ` It replaces the urgent banner “${options.activeUrgent.title}”.`}
+              {isUrgent && " It will be pinned in the app's top hero carousel."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

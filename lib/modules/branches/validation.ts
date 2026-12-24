@@ -27,6 +27,7 @@ export const branchGeofenceUpdateSchema = z.object({
   geofenceRadiusMeters: z.coerce.number().int().min(5, "Radius must be at least 5 meters").max(5000, "Radius must be under 5000 meters").default(150),
   maxAcceptableAccuracyMeters: z.coerce.number().int().min(10).max(500).default(100),
   geofenceEnabled: z.boolean().default(false),
+  wifiBssids: z.array(z.string()).default([]),
 });
 
 export type BranchInput = z.infer<typeof branchInputSchema>;

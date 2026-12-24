@@ -39,6 +39,8 @@ export async function sendAnnouncementAction(
     sendSms: formData.get("sendSms") === "on",
     isUrgent: formData.get("isUrgent") === "on",
     bannerHours: formData.get("bannerHours") ?? DEFAULT_BANNER_HOURS,
+    bannerImageUrl: String(formData.get("bannerImageUrl") ?? "").trim() || null,
+    bannerBgColor: String(formData.get("bannerBgColor") ?? "").trim() || null,
     requiresAck: formData.get("requiresAck") === "on",
   });
   if (!parsed.success) {

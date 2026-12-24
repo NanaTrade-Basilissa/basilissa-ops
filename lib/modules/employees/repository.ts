@@ -164,6 +164,7 @@ export async function getEmployee(employeeId: string, scope: BranchScope) {
       jobTitle: true,
       department: true,
       status: true,
+      lastMobileLoginAt: true,
       hireDate: true,
       terminationDate: true,
       masterSource: true,

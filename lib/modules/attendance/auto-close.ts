@@ -39,6 +39,11 @@ export async function autoCloseStaleDays(
   const candidates = await prisma.attendanceDay.findMany({
     where: {
       flags: { has: "MISSING_CLOCK_OUT" },
+      // Exclude days already auto-closed or already having an actualOut so
+      // historical rows can never fill `take: limit` and starve new shifts.
+      NOT: { flags: { has: "AUTO_CLOSED" } },
+      actualIn: { not: null },
+      actualOut: null,
       // Without a scheduled end there is no defensible time to close at, so
       // those days wait for a person instead of being guessed at.
       scheduledEnd: { not: null, lt: now },
@@ -51,7 +56,9 @@ export async function autoCloseStaleDays(
       actualIn: true,
       flags: true,
     },
-    orderBy: { workDate: "asc" },
+    // Newest first so unclosable historical rows (e.g. actualIn >= scheduledEnd)
+    // can never block recent shifts from being auto-closed.
+    orderBy: { workDate: "desc" },
     take: limit,
   });
 

@@ -12,6 +12,11 @@ describe("recordMobilePunch", () => {
     vi.restoreAllMocks();
     vi.spyOn(prisma.publicHoliday, "findMany").mockResolvedValue([]);
     vi.spyOn(prisma.employeePatternAssignment, "findMany").mockResolvedValue([]);
+    vi.spyOn(prisma.shift, "findMany").mockResolvedValue([]);
+    vi.spyOn(prisma.employeeShiftAssignment, "findMany").mockResolvedValue([]);
+    vi.spyOn(prisma.scheduleException, "findMany").mockResolvedValue([]);
+    vi.spyOn(prisma.attendanceEvent, "findFirst").mockResolvedValue(null);
+    vi.spyOn(prisma.attendanceDay, "findFirst").mockResolvedValue(null);
   });
 
   const validEmployee = {
@@ -81,12 +86,14 @@ describe("recordMobilePunch", () => {
     vi.spyOn(prisma.branch, "findUnique")
       .mockResolvedValueOnce({ timezone: "Africa/Accra" } as never)
       .mockResolvedValueOnce(validBranch as never);
-    vi.spyOn(prisma.scheduleException, "findMany").mockResolvedValueOnce([
-      {
-        date: new Date(`${todayKey}T00:00:00.000Z`),
-        shift: { id: "all_day", name: "All day", startMinute: 0, endMinute: 1439, unpaidBreakMinutes: 0, offOnPublicHolidays: false },
-      },
-    ] as never);
+    vi.spyOn(prisma.scheduleException, "findMany")
+      .mockResolvedValueOnce([
+        {
+          date: new Date(`${todayKey}T00:00:00.000Z`),
+          shift: { id: "all_day", name: "All day", startMinute: 0, endMinute: 1439, unpaidBreakMinutes: 0, offOnPublicHolidays: false },
+        },
+      ] as never)
+      .mockResolvedValueOnce([]);
 
     const result = await recordMobilePunch({
       employeeId: "emp_1",
@@ -175,7 +182,12 @@ describe("recordMobilePunch", () => {
       day: null,
     });
 
-    // 2km away, but Clock-OUT (departure)
+    // 2km away, but Clock-OUT (departure) — employee is clocked in today
+    vi.spyOn(prisma.attendanceDay, "findFirst").mockResolvedValueOnce({
+      actualIn: new Date("2026-09-09T08:00:00.000Z"),
+      actualOut: null,
+    } as never);
+
     const result = await recordMobilePunch({
       employeeId: "emp_1",
       branchId: "branch_1",

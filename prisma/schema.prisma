@@ -290,6 +290,10 @@ model Branch {
   /// architecture assessment.
   maxAcceptableAccuracyMeters Int      @default(100)
   geofenceEnabled             Boolean  @default(false)
+  /// Normalized lowercase router MAC addresses (BSSIDs, e.g. "a4:2b:8c:11:22:33")
+  /// used for server-side Wi-Fi proximity verification on Android. Never sent to
+  /// mobile clients.
+  wifiBssids                  String[] @default([])
 
   /// Rota patterns drive this branch's schedule live. When false, patterns are
   /// only templates: a manager generates each week into one-day overrides.
@@ -327,6 +331,7 @@ model Branch {
   shiftPatterns ShiftPattern[]
   patternAssignments EmployeePatternAssignment[]
   mealPlans   MealPlan[]
+  peerVouches AttendancePeerVouch[]
 
   @@index([isActive])
   @@map("branches")
@@ -386,7 +391,9 @@ model Employee {
   hireDate        DateTime?
   probationEndDate DateTime?
   terminationDate DateTime?
-  status          EmploymentStatus @default(ACTIVE)
+  status            EmploymentStatus @default(ACTIVE)
+  /// Timestamp of the employee's most recent successful mobile app OTP login.
+  lastMobileLoginAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -403,6 +410,8 @@ model Employee {
   notifications          Notification[]
   mealSelections         MealSelection[]
   trainingAssignments    TrainingAssignment[]
+  peerVouchesIssued      AttendancePeerVouch[] @relation("PeerVouchVoucher")
+  peerVouchesRedeemed    AttendancePeerVouch[] @relation("PeerVouchRedeemer")
 
   @@index([status])
   @@index([masterSource])
@@ -2214,6 +2223,10 @@ model Announcement {
   /// it must survive the user.
   bannerClearedBy   String?
   bannerClearReason BannerClearReason?
+  /// Optional hero image URL shown in the swipeable mobile banner carousel.
+  bannerImageUrl    String?
+  /// Optional hex background color (e.g. "#EFCE02") for text-only carousel banners.
+  bannerBgColor     String?
 
   /// Staff must explicitly confirm they have read it. Not the same as opening it.
   requiresAck Boolean @default(false)
@@ -2703,4 +2716,31 @@ model EmployeeFeedbackViewer {
   @@unique([surveyId, userId])
   @@index([userId])
   @@map("employee_feedback_viewers")
+}
+
+/// Short-lived, single-use colleague vouch token (QR + optional BLE proximity)
+/// allowing an already GPS/Wi-Fi verified employee at a branch to vouch for a
+/// teammate whose GPS cannot lock.
+model AttendancePeerVouch {
+  id                   String    @id @default(cuid())
+  tokenHash            String    @unique
+  bleNonce             String
+  voucherEmployeeId    String
+  branchId             String
+  workDate             DateTime  @db.Date
+  expiresAt            DateTime
+  redeemedAt           DateTime?
+  redeemedByEmployeeId String?
+  bleVerified          Boolean   @default(false)
+  bleRssi              Int?
+  createdAt            DateTime  @default(now())
+
+  voucher    Employee  @relation("PeerVouchVoucher", fields: [voucherEmployeeId], references: [id], onDelete: Cascade)
+  redeemedBy Employee? @relation("PeerVouchRedeemer", fields: [redeemedByEmployeeId], references: [id], onDelete: SetNull)
+  branch     Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([voucherEmployeeId, workDate])
+  @@index([branchId, workDate])
+  @@index([expiresAt])
+  @@map("attendance_peer_vouches")
 }

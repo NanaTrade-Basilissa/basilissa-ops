@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AttendanceDirection } from "@prisma/client";
 import { prisma } from "@/lib/platform/prisma";
-import { verifyActiveDeviceSession, classifyLiveFloorStatus, loadLivePatternsFor } from "@/lib/modules/attendance/server";
+import {
+  verifyActiveDeviceSession,
+  classifyLiveFloorStatus,
+  loadLivePatternsFor,
+  checkPeerVouchEligibility,
+} from "@/lib/modules/attendance/server";
 import { dateKeyInZone } from "@/lib/platform/date";
 import { DISPLAY_TIMEZONE } from "@/lib/platform/constants";
 import { rateLimit, getClientIp } from "@/lib/platform/rate-limit";
@@ -76,6 +81,7 @@ export async function GET(request: NextRequest) {
               longitude: true,
               geofenceRadiusMeters: true,
               geofenceEnabled: true,
+              wifiBssids: true,
               timezone: true,
             },
           },
@@ -200,7 +206,7 @@ export async function GET(request: NextRequest) {
     patterns,
   });
 
-  // 4b. Resolve upcoming schedule for the next 7 days
+  // 4b. Resolve upcoming schedule for the next 7 days (including scheduled Days Off & Holidays)
   const upcomingSchedule: Array<{
     date: string;
     dayName: string;
@@ -211,6 +217,9 @@ export async function GET(request: NextRequest) {
     endTime: string | null;
     isLeave: boolean;
     leaveType: string | null;
+    isOff: boolean;
+    isHoliday: boolean;
+    offReason: string | null;
   }> = [];
 
   for (let i = 1; i <= 7; i++) {
@@ -236,6 +245,9 @@ export async function GET(request: NextRequest) {
         endTime: null,
         isLeave: true,
         leaveType: leave.type,
+        isOff: true,
+        isHoliday: false,
+        offReason: "Approved Leave",
       });
       continue;
     }
@@ -273,6 +285,30 @@ export async function GET(request: NextRequest) {
             : "17:00",
         isLeave: false,
         leaveType: null,
+        isOff: false,
+        isHoliday: false,
+        offReason: null,
+      });
+    } else {
+      const holidayName = holidayNames.get(dateKey) ?? null;
+      const dayException = exceptions.find((ex) => ex.date.toISOString().slice(0, 10) === dateKey);
+      upcomingSchedule.push({
+        date: dateKey,
+        dayName,
+        formattedDate,
+        shiftId: null,
+        shiftName: holidayName ? holidayName : "Day Off",
+        startTime: null,
+        endTime: null,
+        isLeave: false,
+        leaveType: null,
+        isOff: true,
+        isHoliday: Boolean(holidayName),
+        offReason: holidayName
+          ? "Public Holiday"
+          : dayException?.type === "DAY_OFF"
+            ? "Scheduled Off"
+            : "Off Day",
       });
     }
   }
@@ -342,7 +378,39 @@ export async function GET(request: NextRequest) {
     ? exceptions.find((ex) => ex.date.toISOString().slice(0, 10) === todayKey)
     : null;
 
+  const todayApprovedLeave = (upcomingLeaves || []).find(
+    (l) => todayKey >= l.startDate.toISOString().slice(0, 10) && todayKey <= l.endDate.toISOString().slice(0, 10)
+  );
+  const todayHolidayName = holidayNames.get(todayKey) ?? null;
+  const todayOffStatus = todayApprovedLeave
+    ? {
+        kind: "LEAVE" as const,
+        label: "Approved Leave",
+        detail: "You are on approved leave today.",
+      }
+    : !resolvedSchedule
+      ? todayHolidayName
+        ? {
+            kind: "HOLIDAY" as const,
+            label: todayHolidayName,
+            detail: "Public holiday — no regular shift today.",
+          }
+        : {
+            kind: "DAY_OFF" as const,
+            label: "Day Off",
+            detail: "You are scheduled off today.",
+          }
+      : null;
+
   const lastPunchBranchName = lastEvent ? branchNameLookup.get(lastEvent.branchId) ?? "Unknown Branch" : null;
+
+  // Determine whether this employee can currently generate a 60s Peer Vouch QR code
+  // (must be clocked in today via real GPS/Wi-Fi, not via peer vouch, and under daily cap)
+  const activeBranchIdForVouch = todayDay?.branchId ?? primaryBranch?.id ?? null;
+  const vouchEligibility =
+    isCurrentlyIn && activeBranchIdForVouch
+      ? await checkPeerVouchEligibility(employeeId, activeBranchIdForVouch, now)
+      : { eligible: false, remainingVouchesToday: 0 };
 
   return NextResponse.json({
     ok: true,
@@ -356,6 +424,9 @@ export async function GET(request: NextRequest) {
     dutyStatus: isCurrentlyIn ? "ON_DUTY" : isCompleted ? "COMPLETED" : "OFF_DUTY",
     canClockIn,
     canClockOut,
+    canVouchForColleague: vouchEligibility.eligible,
+    vouchBranchId: vouchEligibility.eligible ? activeBranchIdForVouch : null,
+    remainingVouchesToday: vouchEligibility.remainingVouchesToday,
     clockInDisabledReason,
     clockInDisabledMessage,
     todayKey,
@@ -406,6 +477,7 @@ export async function GET(request: NextRequest) {
           exceptionType: todayException?.type ?? null,
         }
       : null,
+    todayOffStatus,
     upcomingSchedule,
     todayRecord: todayDay
       ? {
@@ -433,6 +505,7 @@ export async function GET(request: NextRequest) {
       longitude: ba.branch.longitude,
       geofenceRadiusMeters: ba.branch.geofenceRadiusMeters,
       geofenceEnabled: ba.branch.geofenceEnabled,
+      hasWifiFallback: (ba.branch.wifiBssids?.length ?? 0) > 0,
       isPrimary: ba.isPrimary,
     })),
   });

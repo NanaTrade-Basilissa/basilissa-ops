@@ -19,6 +19,7 @@ import {
 } from "@/lib/modules/feedback/server";
 import type { ConfigurableRecipient } from "@/lib/modules/feedback/constants";
 import { branchInputSchema, branchGeofenceUpdateSchema } from "./validation";
+import { parseBranchWifiBssids } from "@/lib/modules/attendance/wifi-vouch";
 import { fieldErrorsFrom, type FormState } from "@/lib/platform/forms";
 
 export type BranchFormState = FormState;
@@ -32,6 +33,7 @@ const AUDITED_FIELDS = [
   "longitude",
   "geofenceRadiusMeters",
   "geofenceEnabled",
+  "wifiBssids",
 ] as const;
 
 function parseCoord(val: FormDataEntryValue | null): number | null {
@@ -236,6 +238,17 @@ export async function updateBranchGeofence(
   const radius = rawRadius ? Number(rawRadius) : 150;
   const rawMaxAcc = formData.get("maxAcceptableAccuracyMeters");
   const maxAcc = rawMaxAcc ? Number(rawMaxAcc) : 100;
+  const rawWifiBssids = String(formData.get("wifiBssids") ?? "");
+  const { bssids: parsedBssids, invalid: invalidBssids } = parseBranchWifiBssids(rawWifiBssids);
+
+  if (invalidBssids.length > 0) {
+    return {
+      error: `Invalid Wi-Fi router MAC address (BSSID): ${invalidBssids.join(", ")}. Expected format like AA:BB:CC:11:22:33.`,
+      fieldErrors: {
+        wifiBssids: `Invalid MAC format: ${invalidBssids.join(", ")}`,
+      },
+    };
+  }
 
   const parsed = branchGeofenceUpdateSchema.safeParse({
     latitude: parseCoord(formData.get("latitude")),
@@ -243,6 +256,7 @@ export async function updateBranchGeofence(
     geofenceRadiusMeters: radius,
     maxAcceptableAccuracyMeters: maxAcc,
     geofenceEnabled: formData.get("geofenceEnabled") === "on" || formData.get("geofenceEnabled") === "true",
+    wifiBssids: parsedBssids,
   });
 
   if (!parsed.success) {
@@ -269,6 +283,7 @@ export async function updateBranchGeofence(
         geofenceRadiusMeters: parsed.data.geofenceRadiusMeters,
         maxAcceptableAccuracyMeters: parsed.data.maxAcceptableAccuracyMeters,
         geofenceEnabled: parsed.data.geofenceEnabled,
+        wifiBssids: parsed.data.wifiBssids,
       },
     });
 

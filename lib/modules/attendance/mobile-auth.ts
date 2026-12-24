@@ -505,6 +505,16 @@ export async function verifyMobileOtp(input: VerifyOtpInput): Promise<VerifyOtpR
     }
   }
 
+  // 5b. Stamp lastMobileLoginAt on the employee record (server-side only)
+  try {
+    await prisma.employee.update({
+      where: { id: employee.id },
+      data: { lastMobileLoginAt: new Date() },
+    });
+  } catch (loginStampErr) {
+    log.warn("Could not update employee lastMobileLoginAt", { loginStampErr });
+  }
+
   // 6. Generate signed device session token (valid for 30 days)
   const deviceToken = createDeviceToken({
     employeeId: employee.id,

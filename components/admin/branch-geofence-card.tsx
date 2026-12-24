@@ -28,6 +28,7 @@ interface BranchGeofenceCardProps {
     geofenceRadiusMeters: number;
     maxAcceptableAccuracyMeters: number;
     geofenceEnabled: boolean;
+    wifiBssids?: string[];
   };
   canWrite: boolean;
 }
@@ -132,6 +133,7 @@ export function BranchGeofenceCard({ branch, canWrite }: BranchGeofenceCardProps
                   geofenceRadiusMeters: branch.geofenceRadiusMeters,
                   maxAcceptableAccuracyMeters: branch.maxAcceptableAccuracyMeters,
                   geofenceEnabled: branch.geofenceEnabled,
+                  wifiBssids: branch.wifiBssids ?? [],
                 }}
                 trigger={
                   <Button size="sm" variant="default" className="gap-1.5 text-xs h-8">
@@ -299,6 +301,7 @@ export function BranchGeofenceCard({ branch, canWrite }: BranchGeofenceCardProps
                       geofenceRadiusMeters: branch.geofenceRadiusMeters,
                       maxAcceptableAccuracyMeters: branch.maxAcceptableAccuracyMeters,
                       geofenceEnabled: branch.geofenceEnabled,
+                      wifiBssids: branch.wifiBssids ?? [],
                     }}
                     trigger={
                       <Button size="sm" variant="outline" className="gap-1.5 text-xs">

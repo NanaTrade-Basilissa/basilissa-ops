@@ -13,14 +13,28 @@ const log = scoped("attendance-punch");
 const RATE_LIMIT_MAX = 30;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 
+const nearbyWifiSchema = z.object({
+  bssid: z.string().min(1).max(32),
+  ssid: z.string().max(128).optional(),
+  rssi: z.number().min(-120).max(0).optional(),
+});
+
+const peerVouchSchema = z.object({
+  token: z.string().min(8).max(256),
+  bleVerified: z.boolean().optional().default(false),
+  bleRssi: z.number().min(-120).max(0).nullable().optional(),
+});
+
 const mobilePunchSchema = z.object({
   employeeId: z.string().optional(),
   branchId: z.string().min(1, "Branch ID is required"),
   direction: z.enum(["IN", "OUT"]),
-  latitude: z.number().min(-90, "Invalid latitude").max(90, "Invalid latitude"),
-  longitude: z.number().min(-180, "Invalid longitude").max(180, "Invalid longitude"),
-  accuracyMeters: z.number().min(0, "Accuracy cannot be negative").max(5000, "Unrealistic accuracy"),
+  latitude: z.number().min(-90, "Invalid latitude").max(90, "Invalid latitude").nullable().optional(),
+  longitude: z.number().min(-180, "Invalid longitude").max(180, "Invalid longitude").nullable().optional(),
+  accuracyMeters: z.number().min(0, "Accuracy cannot be negative").max(5000, "Unrealistic accuracy").nullable().optional(),
   isMockLocation: z.boolean().optional().default(false),
+  nearbyWifi: z.array(nearbyWifiSchema).max(60).optional(),
+  peerVouch: peerVouchSchema.optional(),
   deviceId: z.string().optional(),
   deviceToken: z.string().optional(),
   idempotencyKey: z.string().optional(),
@@ -71,6 +85,8 @@ export async function POST(request: NextRequest) {
     longitude,
     accuracyMeters,
     isMockLocation,
+    nearbyWifi,
+    peerVouch,
     deviceId,
     deviceToken,
     idempotencyKey,
@@ -109,16 +125,25 @@ export async function POST(request: NextRequest) {
   // geofence exemption comes from its dedicated branch, which has none.
   const isReviewDemo = isReviewDemoPhone(tokenVerification.payload.phone);
 
+  const hasCoordinates =
+    typeof latitude === "number" &&
+    typeof longitude === "number" &&
+    typeof accuracyMeters === "number";
+
   const result = await recordMobilePunch({
     employeeId: effectiveEmployeeId,
     branchId,
     direction: direction as AttendanceDirection,
-    coordinates: {
-      latitude,
-      longitude,
-      accuracyMeters,
-      isMockLocation,
-    },
+    coordinates: hasCoordinates
+      ? {
+          latitude,
+          longitude,
+          accuracyMeters,
+          isMockLocation,
+        }
+      : null,
+    nearbyWifi,
+    peerVouch,
     deviceId: effectiveDeviceId,
     idempotencyKey,
     ...(isReviewDemo ? { skipScheduleCheck: true } : {}),
@@ -138,7 +163,8 @@ export async function POST(request: NextRequest) {
     const status =
       result.error === "OUTSIDE_GEOFENCE" ||
       result.error === "SHIFT_ALREADY_COMPLETED" ||
-      result.error === "NO_SCHEDULED_SHIFT"
+      result.error === "NO_SCHEDULED_SHIFT" ||
+      result.error.startsWith("VOUCH_")
         ? 422
         : result.error === "EMPLOYEE_NOT_FOUND" || result.error === "BRANCH_NOT_FOUND"
           ? 404

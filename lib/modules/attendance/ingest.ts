@@ -73,6 +73,8 @@ export type IngestCommand = {
   providerRef?: string;
   /** Overrides the provider baseline where evidence justifies it. */
   assurance?: Partial<AssuranceProfile>;
+  /** Optional caller-supplied audit flags (e.g. WIFI_ASSISTED, PEER_VOUCHED). */
+  extraFlags?: string[];
   evidence?: IngestEvidence;
 };
 
@@ -251,6 +253,11 @@ export async function ingestEvent(
   if (hintMismatch) flags.push("DIRECTION_HINT_MISMATCH");
   if (command.evidence?.isMockLocation) flags.push("MOCK_LOCATION");
   if (duplicate.kind !== "unique") flags.push("CROSS_PROVIDER_DUPLICATE");
+  if (command.extraFlags?.length) {
+    for (const f of command.extraFlags) {
+      if (f && !flags.includes(f)) flags.push(f);
+    }
+  }
 
   // 7. Persist. Event, evidence and audit share one transaction, so a punch
   //    cannot exist without its record of who caused it.

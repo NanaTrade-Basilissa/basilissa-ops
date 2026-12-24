@@ -258,6 +258,20 @@ export function EmployeeDetailContent({
             </div>
             <CardDescription className="text-xs">
               Hardware binding preventing proxy clock-ins.
+              {" · "}
+              <span className="font-medium text-foreground">
+                Last mobile login:{" "}
+                {employee.lastMobileLoginAt
+                  ? new Intl.DateTimeFormat("en-GB", {
+                      timeZone: "Africa/Accra",
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }).format(new Date(employee.lastMobileLoginAt))
+                  : "Never logged in"}
+              </span>
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

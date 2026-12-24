@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { Loader2, MapPin, Navigation, Save, ShieldAlert } from "lucide-react";
+import { Loader2, MapPin, Navigation, Save, ShieldAlert, Wifi } from "lucide-react";
 import { toast } from "sonner";
 import type { BranchFormState } from "@/lib/modules/branches/actions";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ interface BranchGeofenceDialogProps {
     geofenceRadiusMeters: number;
     maxAcceptableAccuracyMeters: number;
     geofenceEnabled: boolean;
+    wifiBssids?: string[];
   };
   trigger?: React.ReactElement;
 }
@@ -54,6 +55,7 @@ export function BranchGeofenceDialog({
   const [radius, setRadius] = useState(defaultValues.geofenceRadiusMeters || 150);
   const [maxAccuracy, setMaxAccuracy] = useState(defaultValues.maxAcceptableAccuracyMeters || 100);
   const [enabled, setEnabled] = useState(defaultValues.geofenceEnabled);
+  const [wifiBssidsText, setWifiBssidsText] = useState((defaultValues.wifiBssids ?? []).join("\n"));
   const [detecting, setDetecting] = useState(false);
 
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -277,6 +279,29 @@ export function BranchGeofenceDialog({
                 <span className="text-xs text-muted-foreground">m</span>
               </div>
             </div>
+          </div>
+
+          {/* Branch Wi-Fi Router BSSIDs (Android proximity fallback) */}
+          <div className="space-y-2 rounded-xl border border-border/70 p-4">
+            <div className="flex items-center gap-1.5 font-medium text-xs text-foreground">
+              <Wifi className="size-3.5 text-primary" />
+              Branch Wi-Fi Routers (BSSID / MAC Addresses)
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Optional. Enter one router MAC address per line (e.g. <code className="font-mono">a4:2b:8c:11:22:33</code>). Android staff phones silently match nearby routers when GPS drifts—staff never need to connect or know the Wi-Fi password.
+            </p>
+            <textarea
+              id="wifiBssids"
+              name="wifiBssids"
+              rows={2}
+              value={wifiBssidsText}
+              onChange={(e) => setWifiBssidsText(e.target.value)}
+              placeholder={"a4:2b:8c:11:22:33\nb8:27:eb:44:55:66"}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {state?.fieldErrors?.wifiBssids && (
+              <p className="text-xs text-destructive">{state.fieldErrors.wifiBssids}</p>
+            )}
           </div>
 
           {enabled && !hasValidCoords && (

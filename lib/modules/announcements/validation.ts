@@ -21,11 +21,29 @@ export const announcementSchema = z
     sendEmail: z.boolean(),
     /** Costs money per message; off unless chosen. */
     sendSms: z.boolean(),
-    /** Pins a banner in the app. Company-wide senders only; one at a time. */
+    /** Pins a banner in the app's swipeable hero carousel. Company-wide senders only. */
     isUrgent: z.boolean(),
     bannerHours: z.coerce
       .number()
       .refine((hours) => (BANNER_HOURS as readonly number[]).includes(hours), "Choose how long the banner stays up"),
+    /** Optional uploaded/hosted image URL for the hero carousel card. */
+    bannerImageUrl: z
+      .string()
+      .trim()
+      .max(2048, "Image URL is too long")
+      .refine(
+        (val) => !val || val.startsWith("https://") || val.startsWith("http://") || val.startsWith("/uploads/"),
+        "Use a valid image URL or upload an image",
+      )
+      .optional()
+      .nullable(),
+    /** Optional hex background color (e.g. #EFCE02) for text-only carousel cards. */
+    bannerBgColor: z
+      .string()
+      .trim()
+      .refine((val) => !val || /^#[0-9A-Fa-f]{6}$/.test(val), "Choose a valid hex color")
+      .optional()
+      .nullable(),
     /** Staff must tap "I've read this". */
     requiresAck: z.boolean(),
   })

@@ -154,17 +154,16 @@ export async function sendAnnouncement(
   announcementId = await prisma.$transaction(
     async (tx) => {
       if (input.isUrgent) {
-        // Free the one banner slot: an expired banner the sweep has not reached
-        // yet, then whatever is still showing.
+        // Clear any expired banners the background sweep has not reached yet.
+        // Active urgent banners stay up concurrently in the mobile hero carousel.
         await tx.announcement.updateMany({
           where: { isUrgent: true, bannerClearedAt: null, bannerExpiresAt: { lte: now } },
           data: { bannerClearedAt: now, bannerClearReason: "EXPIRED" },
         });
-        await tx.announcement.updateMany({
-          where: { isUrgent: true, bannerClearedAt: null },
-          data: { bannerClearedAt: now, bannerClearedBy: sender.audit.userId, bannerClearReason: "SUPERSEDED" },
-        });
       }
+
+      const bannerImageUrl = input.isUrgent ? input.bannerImageUrl?.trim() || null : null;
+      const bannerBgColor = input.isUrgent && !bannerImageUrl ? input.bannerBgColor?.trim() || null : null;
 
       const announcement = await tx.announcement.create({
         data: {
@@ -177,6 +176,8 @@ export async function sendAnnouncement(
           sendEmail: input.sendEmail,
           isUrgent: input.isUrgent,
           bannerExpiresAt: input.isUrgent ? new Date(now.getTime() + input.bannerHours * 3_600_000) : null,
+          bannerImageUrl,
+          bannerBgColor,
           requiresAck: input.requiresAck,
           createdBy: sender.audit.userId,
           createdByName: sender.name,
@@ -266,64 +267,79 @@ export type UrgentBanner = {
   acknowledged: boolean;
   expiresAt: Date | null;
   createdAt: Date;
+  bannerImageUrl: string | null;
+  bannerBgColor: string | null;
 };
 
 /**
- * The banner this employee should see, or null. Active means not cleared and not
- * past its expiry (so a late sweep never shows a stale banner), and the person was
- * one of its recipients.
+ * All active urgent banners this employee should see in the Home carousel,
+ * newest first. Excludes `requiresAck` announcements the employee has already
+ * tapped "I've read this" on so read notices disappear from the carousel.
  */
-export async function getActiveUrgentBanner(employeeId: string, now = new Date()): Promise<UrgentBanner | null> {
+export async function getActiveUrgentBanners(employeeId: string, now = new Date()): Promise<UrgentBanner[]> {
   const select = {
     id: true,
     title: true,
     body: true,
     requiresAck: true,
     bannerExpiresAt: true,
+    bannerImageUrl: true,
+    bannerBgColor: true,
     createdAt: true,
     recipients: { where: { employeeId }, select: { acknowledgedAt: true } },
   } as const;
 
-  // 1. The live banner.
-  let row = await prisma.announcement.findFirst({
+  const ackWindowStart = new Date(now.getTime() - ACK_REMINDER.stopAfterDays * 86_400_000);
+
+  // 1. Live active banners for this employee + 2. Recently expired ack-required
+  // banners they still have not confirmed.
+  const rows = await prisma.announcement.findMany({
     where: {
       isUrgent: true,
-      bannerClearedAt: null,
-      OR: [{ bannerExpiresAt: null }, { bannerExpiresAt: { gt: now } }],
       recipients: { some: { employeeId } },
+      OR: [
+        {
+          bannerClearedAt: null,
+          OR: [{ bannerExpiresAt: null }, { bannerExpiresAt: { gt: now } }],
+        },
+        {
+          requiresAck: true,
+          createdAt: { gt: ackWindowStart },
+          OR: [
+            { bannerClearedAt: null, bannerExpiresAt: { lte: now } },
+            { bannerClearReason: "EXPIRED" },
+          ],
+          recipients: { some: { employeeId, acknowledgedAt: null } },
+        },
+      ],
     },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 10,
     select,
   });
 
-  // 2. Otherwise one that expired on its own while this person still has not
-  //    confirmed it: they keep seeing it until they do (or a week passes). Ended by
-  //    hand or replaced means someone chose to stop showing it, so that does not linger.
-  if (!row) {
-    row = await prisma.announcement.findFirst({
-      where: {
-        isUrgent: true,
-        requiresAck: true,
-        createdAt: { gt: new Date(now.getTime() - ACK_REMINDER.stopAfterDays * 86_400_000) },
-        OR: [
-          { bannerClearedAt: null, bannerExpiresAt: { lte: now } },
-          { bannerClearReason: "EXPIRED" },
-        ],
-        recipients: { some: { employeeId, acknowledgedAt: null } },
-      },
-      orderBy: { createdAt: "desc" },
-      select,
-    });
-  }
-  if (!row) return null;
-  return {
-    id: row.id,
-    title: row.title,
-    body: row.body,
-    requiresAck: row.requiresAck,
-    acknowledged: row.recipients[0]?.acknowledgedAt != null,
-    expiresAt: row.bannerExpiresAt,
-    createdAt: row.createdAt,
-  };
+  return rows
+    .map((row) => ({
+      id: row.id,
+      title: row.title,
+      body: row.body,
+      requiresAck: row.requiresAck,
+      acknowledged: row.recipients[0]?.acknowledgedAt != null,
+      expiresAt: row.bannerExpiresAt,
+      createdAt: row.createdAt,
+      bannerImageUrl: row.bannerImageUrl ?? null,
+      bannerBgColor: row.bannerBgColor ?? null,
+    }))
+    // Once a staff member taps "I've read this", drop it from the carousel.
+    .filter((b) => !(b.requiresAck && b.acknowledged));
+}
+
+/**
+ * Single highest-priority active urgent banner for legacy clients.
+ */
+export async function getActiveUrgentBanner(employeeId: string, now = new Date()): Promise<UrgentBanner | null> {
+  const banners = await getActiveUrgentBanners(employeeId, now);
+  return banners[0] ?? null;
 }
 
 export type AnnouncementFlags = { requiresAck: boolean; acknowledged: boolean; urgent: boolean };

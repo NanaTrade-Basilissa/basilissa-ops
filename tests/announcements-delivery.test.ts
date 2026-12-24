@@ -215,28 +215,46 @@ describe("automatic confirmation reminders", () => {
 describe("the banner lingers for people who have not confirmed", () => {
   beforeEach(() => vi.restoreAllMocks());
 
-  it("falls back to an expired banner they still owe a confirmation on, but not one that was ended by hand", async () => {
-    const find = vi.spyOn(prisma.announcement, "findFirst").mockResolvedValueOnce(null as never).mockResolvedValueOnce({
-      id: "old", title: "Fire drill", body: "x", requiresAck: true, bannerExpiresAt: hoursAgo(2), createdAt: hoursAgo(6),
-      recipients: [{ acknowledgedAt: null }],
-    } as never);
+  it("includes an expired banner they still owe a confirmation on, but not one that was ended by hand", async () => {
+    const find = vi.spyOn(prisma.announcement, "findMany").mockResolvedValueOnce([
+      {
+        id: "old",
+        title: "Fire drill",
+        body: "x",
+        requiresAck: true,
+        bannerExpiresAt: hoursAgo(2),
+        bannerImageUrl: null,
+        bannerBgColor: null,
+        createdAt: hoursAgo(6),
+        recipients: [{ acknowledgedAt: null }],
+      },
+    ] as never);
     const banner = await getActiveUrgentBanner("ama", NOW);
     expect(banner).toMatchObject({ id: "old", acknowledged: false });
-    const lingering = find.mock.calls[1]![0]!.where as Record<string, unknown>;
-    expect(lingering).toMatchObject({
-      isUrgent: true,
+    const where = find.mock.calls[0]![0]!.where as { OR: Record<string, unknown>[] };
+    expect(where.OR[1]).toMatchObject({
       requiresAck: true,
       recipients: { some: { employeeId: "ama", acknowledgedAt: null } },
       OR: [{ bannerClearedAt: null, bannerExpiresAt: { lte: NOW } }, { bannerClearReason: "EXPIRED" }],
     });
-    expect(JSON.stringify(lingering)).not.toContain("MANUAL");
-    expect(JSON.stringify(lingering)).not.toContain("SUPERSEDED");
+    expect(JSON.stringify(where)).not.toContain("MANUAL");
+    expect(JSON.stringify(where)).not.toContain("SUPERSEDED");
   });
 
-  it("prefers the live banner and does not look further", async () => {
-    const find = vi.spyOn(prisma.announcement, "findFirst").mockResolvedValueOnce({
-      id: "live", title: "t", body: "b", requiresAck: false, bannerExpiresAt: null, createdAt: NOW, recipients: [],
-    } as never);
+  it("returns the newest live banner first in a single query", async () => {
+    const find = vi.spyOn(prisma.announcement, "findMany").mockResolvedValueOnce([
+      {
+        id: "live",
+        title: "t",
+        body: "b",
+        requiresAck: false,
+        bannerExpiresAt: null,
+        bannerImageUrl: null,
+        bannerBgColor: "#18181B",
+        createdAt: NOW,
+        recipients: [],
+      },
+    ] as never);
     expect((await getActiveUrgentBanner("ama", NOW))!.id).toBe("live");
     expect(find).toHaveBeenCalledTimes(1);
   });

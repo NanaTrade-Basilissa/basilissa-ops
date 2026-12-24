@@ -19,6 +19,8 @@ export * from "./overtime-auth";
 export * from "./geofence";
 export * from "./mobile";
 export * from "./mobile-auth";
+export * from "./wifi-vouch";
+export * from "./peer-vouch";
 export * from "./review-demo";
 export * from "./excel-export";
 export * from "./leave";
