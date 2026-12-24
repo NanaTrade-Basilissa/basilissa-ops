@@ -65,6 +65,7 @@ export interface MobileEmployeeProfile {
   lastName: string;
   name: string;
   phone: string | null;
+  email?: string | null;
   jobTitle?: string | null;
   branches: MobileBranchInfo[];
 }
@@ -550,6 +551,7 @@ export async function verifyMobileOtp(input: VerifyOtpInput): Promise<VerifyOtpR
       lastName: employee.lastName,
       name: fullName,
       phone: employee.phone,
+      email: employee.email ?? null,
       jobTitle: employee.jobTitle,
       branches,
     },

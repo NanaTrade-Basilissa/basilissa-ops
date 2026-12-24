@@ -11,6 +11,7 @@ import { dateKeyInZone } from "@/lib/platform/date";
 import { DISPLAY_TIMEZONE } from "@/lib/platform/constants";
 import { rateLimit, getClientIp } from "@/lib/platform/rate-limit";
 import { resolveScheduleForDate } from "@/lib/modules/attendance/schedule";
+import { getMobileFeatureFlags } from "@/lib/platform/features";
 
 const RATE_LIMIT_MAX = 60;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
@@ -67,6 +68,7 @@ export async function GET(request: NextRequest) {
       lastName: true,
       employeeCode: true,
       jobTitle: true,
+      email: true,
       status: true,
       branchAssignments: {
         where: { validTo: null },
@@ -419,7 +421,9 @@ export async function GET(request: NextRequest) {
       name: `${employee.firstName} ${employee.lastName}`.trim(),
       employeeCode: employee.employeeCode,
       jobTitle: employee.jobTitle,
+      email: employee.email,
     },
+    features: getMobileFeatureFlags(),
     currentStatus,
     dutyStatus: isCurrentlyIn ? "ON_DUTY" : isCompleted ? "COMPLETED" : "OFF_DUTY",
     canClockIn,
