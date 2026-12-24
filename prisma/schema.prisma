@@ -2744,3 +2744,17 @@ model AttendancePeerVouch {
   @@index([expiresAt])
   @@map("attendance_peer_vouches")
 }
+
+/// Dynamic server-controlled feature flags managed from the Admin Dashboard.
+model FeatureFlag {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  name        String
+  description String   @default("")
+  enabled     Boolean  @default(false)
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("feature_flags")
+}

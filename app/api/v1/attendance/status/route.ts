@@ -423,7 +423,7 @@ export async function GET(request: NextRequest) {
       jobTitle: employee.jobTitle,
       email: employee.email,
     },
-    features: getMobileFeatureFlags(),
+    features: await getMobileFeatureFlags(),
     currentStatus,
     dutyStatus: isCurrentlyIn ? "ON_DUTY" : isCompleted ? "COMPLETED" : "OFF_DUTY",
     canClockIn,

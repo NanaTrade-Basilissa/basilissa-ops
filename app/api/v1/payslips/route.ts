@@ -22,7 +22,7 @@ export interface MobilePayslipItem {
  * app update will be required.
  */
 export async function GET(request: NextRequest) {
-  if (!isPayslipsEnabled()) {
+  if (!(await isPayslipsEnabled())) {
     return NextResponse.json(
       {
         ok: false,

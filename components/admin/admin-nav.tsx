@@ -15,6 +15,7 @@ import {
   MessageSquareHeart,
   MessageSquareText,
   Shield,
+  SlidersHorizontal,
   Store,
   UserCog,
   Users,
@@ -179,6 +180,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/admin/email-queue", label: "Email Queue", icon: Mail, exact: false, permission: "email_queue:read" },
       { href: "/admin/releases", label: "App Releases", icon: Rocket, exact: false, permission: "releases:read" },
       { href: "/admin/odoo", label: "Odoo ERP Sync", icon: RefreshCw, exact: false, permission: "odoo:read" },
+      { href: "/admin/feature-flags", label: "Feature Flags", icon: SlidersHorizontal, exact: false, permission: "releases:read" },
     ],
   },
 ] as const;
