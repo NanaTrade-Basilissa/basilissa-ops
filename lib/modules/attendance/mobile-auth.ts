@@ -399,13 +399,24 @@ export async function verifyMobileOtp(input: VerifyOtpInput): Promise<VerifyOtpR
   }
 
   // Rule 2: An employee can only have ONE active mobile phone registered.
-  let existingEmployeeBinding = await prisma.employeeDeviceIdentity.findFirst({
+  const activeEmployeeBindings = await prisma.employeeDeviceIdentity.findMany({
     where: {
       providerType: ProviderType.MOBILE_APP,
       employeeId: employee.id,
       revokedAt: null,
     },
+    orderBy: { enrolledAt: "asc" },
   });
+
+  // If the employee somehow has more than one active row (e.g. from older push-token
+  // registrations), prefer the one matching this device or its legacy install ID
+  // rather than letting an arbitrary row cause a false lockout.
+  const legacyDeviceId = input.legacyDeviceId?.trim() || null;
+  let existingEmployeeBinding =
+    activeEmployeeBindings.find((b) => b.externalId === deviceId) ??
+    (legacyDeviceId ? activeEmployeeBindings.find((b) => b.externalId === legacyDeviceId) : undefined) ??
+    activeEmployeeBindings[0] ??
+    null;
 
   // Moving off random install IDs. Older apps bound a phone by a random ID kept
   // in app storage, which is lost on reinstall or "Clear storage" — and the
@@ -414,7 +425,6 @@ export async function verifyMobileOtp(input: VerifyOtpInput): Promise<VerifyOtpR
   // this same phone, so it is moved to the hardware ID once, here, rather than
   // making IT release everyone. Rule 1 above has already confirmed the
   // hardware ID is not bound to anyone else.
-  const legacyDeviceId = input.legacyDeviceId?.trim() || null;
   if (
     !isReviewDemo &&
     existingEmployeeBinding &&
@@ -551,7 +561,7 @@ export type VerifyDeviceTokenResult =
   | { ok: true; payload: DeviceSessionPayload }
   | {
       ok: false;
-      error: "MISSING_TOKEN" | "INVALID_TOKEN" | "TOKEN_EXPIRED";
+      error: "MISSING_TOKEN" | "INVALID_TOKEN" | "TOKEN_EXPIRED" | "DEVICE_REVOKED";
       message: string;
     };
 
@@ -614,4 +624,46 @@ export function verifyDeviceToken(token?: string | null): VerifyDeviceTokenResul
       message: "Invalid or tampered device authentication token.",
     };
   }
+}
+
+/**
+ * Verifies the signed 30-day mobile device token AND confirms the device
+ * binding has not been released/revoked by an admin.
+ *
+ * Returns `DEVICE_REVOKED` when IT has released the phone so the app can
+ * immediately force sign-out instead of allowing a released phone to keep
+ * clocking in until the 30-day token expires.
+ */
+export async function verifyActiveDeviceSession(
+  token?: string | null,
+): Promise<VerifyDeviceTokenResult> {
+  const tokenResult = verifyDeviceToken(token);
+  if (!tokenResult.ok) {
+    return tokenResult;
+  }
+
+  const { payload } = tokenResult;
+  if (isReviewDemoPhone(payload.phone)) {
+    return tokenResult;
+  }
+
+  const activeBinding = await prisma.employeeDeviceIdentity.findFirst({
+    where: {
+      employeeId: payload.employeeId,
+      providerType: ProviderType.MOBILE_APP,
+      externalId: payload.deviceId,
+      revokedAt: null,
+    },
+    select: { id: true },
+  });
+
+  if (!activeBinding) {
+    return {
+      ok: false,
+      error: "DEVICE_REVOKED",
+      message: "This device has been released from your account. Please sign out and sign in again.",
+    };
+  }
+
+  return tokenResult;
 }

@@ -4,6 +4,7 @@ import { open } from "@/lib/platform/secret-box";
 const mockEmployeeFindFirst = vi.fn();
 const mockEmployeeFindUnique = vi.fn();
 const mockDeviceFindFirst = vi.fn();
+const mockDeviceFindMany = vi.fn();
 const mockDeviceCreate = vi.fn();
 const mockDeviceUpsert = vi.fn();
 const mockDeviceUpdateMany = vi.fn();
@@ -23,6 +24,7 @@ vi.mock("@/lib/platform/prisma", () => ({
     },
     employeeDeviceIdentity: {
       findFirst: (...args: unknown[]) => mockDeviceFindFirst(...args),
+      findMany: (...args: unknown[]) => mockDeviceFindMany(...args),
       create: (...args: unknown[]) => mockDeviceCreate(...args),
       upsert: (...args: unknown[]) => mockDeviceUpsert(...args),
       updateMany: (...args: unknown[]) => mockDeviceUpdateMany(...args),
@@ -31,11 +33,12 @@ vi.mock("@/lib/platform/prisma", () => ({
   },
 }));
 
-const { requestMobileOtp, verifyMobileOtp } = await import("@/lib/modules/attendance/mobile-auth");
+const { requestMobileOtp, verifyMobileOtp, createDeviceToken, verifyActiveDeviceSession } = await import("@/lib/modules/attendance/mobile-auth");
 
 describe("mobile-auth 6-digit OTP", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDeviceFindMany.mockResolvedValue([]);
   });
 
   it("generates a 6-digit OTP code and returns challenge token in simulation mode", async () => {
@@ -232,12 +235,14 @@ describe("mobile-auth 6-digit OTP", () => {
     // Check 1: Device is not bound to another employee
     mockDeviceFindFirst.mockResolvedValueOnce(null);
     // Check 2: Kwame already has an active phone registered with a different deviceId
-    mockDeviceFindFirst.mockResolvedValueOnce({
-      id: "dev_identity_kwame_phone1",
-      employeeId: "emp_kwame_001",
-      externalId: "kwame_first_hardware_uuid",
-      revokedAt: null,
-    });
+    mockDeviceFindMany.mockResolvedValueOnce([
+      {
+        id: "dev_identity_kwame_phone1",
+        employeeId: "emp_kwame_001",
+        externalId: "kwame_first_hardware_uuid",
+        revokedAt: null,
+      },
+    ]);
 
     const verifyResult = await verifyMobileOtp({
       phone: "0244111222",
@@ -284,12 +289,14 @@ describe("mobile-auth 6-digit OTP", () => {
     // Rule 1: hardware ID not bound to anyone else
     mockDeviceFindFirst.mockResolvedValueOnce(null);
     // Rule 2: Kwame's binding is under the old random install ID
-    mockDeviceFindFirst.mockResolvedValueOnce({
-      id: "dev_identity_kwame",
-      employeeId: "emp_kwame_001",
-      externalId: "hw_android_old-random-uuid",
-      revokedAt: null,
-    });
+    mockDeviceFindMany.mockResolvedValueOnce([
+      {
+        id: "dev_identity_kwame",
+        employeeId: "emp_kwame_001",
+        externalId: "hw_android_old-random-uuid",
+        revokedAt: null,
+      },
+    ]);
     mockDeviceUpdate.mockResolvedValueOnce({
       id: "dev_identity_kwame",
       employeeId: "emp_kwame_001",
@@ -322,12 +329,14 @@ describe("mobile-auth 6-digit OTP", () => {
     const requestResult = await setUpKwameLogin();
 
     mockDeviceFindFirst.mockResolvedValueOnce(null);
-    mockDeviceFindFirst.mockResolvedValueOnce({
-      id: "dev_identity_kwame",
-      employeeId: "emp_kwame_001",
-      externalId: "hw_android_aid_first_phone",
-      revokedAt: null,
-    });
+    mockDeviceFindMany.mockResolvedValueOnce([
+      {
+        id: "dev_identity_kwame",
+        employeeId: "emp_kwame_001",
+        externalId: "hw_android_aid_first_phone",
+        revokedAt: null,
+      },
+    ]);
 
     const verifyResult = await verifyMobileOtp({
       phone: "0244111222",
@@ -351,12 +360,14 @@ describe("mobile-auth 6-digit OTP", () => {
       externalId: "hw_android_aid_dd96dec43fb81c97",
       revokedAt: null,
     });
-    mockDeviceFindFirst.mockResolvedValueOnce({
-      id: "dev_identity_kwame",
-      employeeId: "emp_kwame_001",
-      externalId: "hw_android_aid_dd96dec43fb81c97",
-      revokedAt: null,
-    });
+    mockDeviceFindMany.mockResolvedValueOnce([
+      {
+        id: "dev_identity_kwame",
+        employeeId: "emp_kwame_001",
+        externalId: "hw_android_aid_dd96dec43fb81c97",
+        revokedAt: null,
+      },
+    ]);
 
     const verifyResult = await verifyMobileOtp({
       phone: "0244111222",
@@ -368,6 +379,25 @@ describe("mobile-auth 6-digit OTP", () => {
     expect(verifyResult.ok).toBe(true);
     expect(mockDeviceUpdate).not.toHaveBeenCalled();
     expect(mockDeviceCreate).not.toHaveBeenCalled();
+  });
+
+  it("verifyActiveDeviceSession returns DEVICE_REVOKED when IT has released the device", async () => {
+    const token = createDeviceToken({
+      employeeId: "emp_kwame_001",
+      deviceId: "hw_android_aid_dd96dec43fb81c97",
+      phone: "+233244111222",
+    });
+
+    mockDeviceFindFirst.mockResolvedValueOnce(null);
+    const revoked = await verifyActiveDeviceSession(token);
+    expect(revoked.ok).toBe(false);
+    if (!revoked.ok) {
+      expect(revoked.error).toBe("DEVICE_REVOKED");
+    }
+
+    mockDeviceFindFirst.mockResolvedValueOnce({ id: "dev_identity_kwame" });
+    const active = await verifyActiveDeviceSession(token);
+    expect(active.ok).toBe(true);
   });
 
   it("normalizes Ghana phone numbers with formatGhanaTel", async () => {

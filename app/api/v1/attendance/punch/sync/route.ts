@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { recordMobilePunch, verifyDeviceToken } from "@/lib/modules/attendance/server";
+import { recordMobilePunch, verifyActiveDeviceSession } from "@/lib/modules/attendance/server";
 import { rateLimit, getClientIp } from "@/lib/platform/rate-limit";
 import { scoped } from "@/lib/platform/logger";
 
@@ -72,10 +72,14 @@ export async function POST(request: NextRequest) {
       : null;
   const tokenToVerify = bearerToken || bodyToken;
 
-  const tokenVerification = verifyDeviceToken(tokenToVerify);
+  const tokenVerification = await verifyActiveDeviceSession(tokenToVerify);
   if (!tokenVerification.ok) {
     return NextResponse.json(
-      { ok: false, error: "UNAUTHORIZED", message: tokenVerification.message },
+      {
+        ok: false,
+        error: tokenVerification.error === "DEVICE_REVOKED" ? "DEVICE_REVOKED" : "UNAUTHORIZED",
+        message: tokenVerification.message,
+      },
       { status: 401 },
     );
   }

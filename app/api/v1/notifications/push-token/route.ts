@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { ProviderType } from "@prisma/client";
 import { prisma } from "@/lib/platform/prisma";
-import { verifyDeviceToken } from "@/lib/modules/attendance/server";
+import { verifyDeviceToken, isReviewDemoPhone } from "@/lib/modules/attendance/server";
 import { rateLimit, getClientIp } from "@/lib/platform/rate-limit";
 import { parseDeviceMetadata } from "@/lib/platform/push";
 
@@ -77,9 +77,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { employeeId, deviceId } = tokenVerification.payload;
+  const { employeeId, deviceId, phone } = tokenVerification.payload;
 
-  // 2. Find the active identity for this install, if any.
+  // The app-store review demo account is never device-bound; skip without creating a binding row.
+  if (isReviewDemoPhone(phone)) {
+    return NextResponse.json({
+      ok: true,
+      message: "Push notification token skipped for demo account.",
+    });
+  }
+
+  // 2. Find the active identity for this install. Never create one here:
+  // device bindings are exclusively created during verified OTP login, so a
+  // phone that IT released cannot quietly re-bind itself via push registration.
   const existingIdentity = await prisma.employeeDeviceIdentity.findFirst({
     where: {
       employeeId,
@@ -89,13 +99,24 @@ export async function POST(request: NextRequest) {
     },
   });
 
+  if (!existingIdentity) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "DEVICE_REVOKED",
+        message: "This device has been released from your account. Please sign out and sign in again.",
+      },
+      { status: 401 },
+    );
+  }
+
   // 3. Prepare structured metadata to store in EmployeeDeviceIdentity.label.
   //
   // KEEP THE NAME ALREADY ON RECORD. The label starts life as the phone's real
   // model ("TECNO KM5", "iPhone"), recorded at sign-in, and the app registers
   // its token under a generic "iOS Staff Device". Letting that overwrite the
   // model would leave admins unable to tell devices apart on the Devices screen.
-  const knownName = parseDeviceMetadata(existingIdentity?.label ?? null).deviceName;
+  const knownName = parseDeviceMetadata(existingIdentity.label ?? null).deviceName;
   const metadata = JSON.stringify({
     deviceName: knownName || deviceName || "Staff Mobile",
     pushToken,
@@ -103,25 +124,13 @@ export async function POST(request: NextRequest) {
     registeredAt: new Date().toISOString(),
   });
 
-  // 4. Update the active device identity, or create one.
-  if (existingIdentity) {
-    await prisma.employeeDeviceIdentity.update({
-      where: { id: existingIdentity.id },
-      data: {
-        label: metadata,
-      },
-    });
-  } else {
-    await prisma.employeeDeviceIdentity.create({
-      data: {
-        employeeId,
-        providerType: ProviderType.MOBILE_APP,
-        externalId: deviceId,
-        deviceId,
-        label: metadata,
-      },
-    });
-  }
+  // 4. Update the active device identity's push metadata.
+  await prisma.employeeDeviceIdentity.update({
+    where: { id: existingIdentity.id },
+    data: {
+      label: metadata,
+    },
+  });
 
   return NextResponse.json({
     ok: true,

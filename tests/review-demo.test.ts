@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 const mockEmployeeFindFirst = vi.fn();
 const mockEmployeeFindUnique = vi.fn();
 const mockDeviceFindFirst = vi.fn();
+const mockDeviceFindMany = vi.fn();
 const mockDeviceCreate = vi.fn();
 const mockRecordAudit = vi.fn();
 const mockDispatchOtp = vi.fn();
@@ -20,6 +21,7 @@ vi.mock("@/lib/platform/prisma", () => ({
     },
     employeeDeviceIdentity: {
       findFirst: (...args: unknown[]) => mockDeviceFindFirst(...args),
+      findMany: (...args: unknown[]) => mockDeviceFindMany(...args),
       create: (...args: unknown[]) => mockDeviceCreate(...args),
     },
   },
@@ -114,9 +116,8 @@ describe("review demo login", () => {
     mockEmployeeFindUnique.mockResolvedValueOnce(demoEmployee);
     // Even a device bound to another employee, and a different device bound
     // to this one, must not block the demo account.
-    mockDeviceFindFirst
-      .mockResolvedValueOnce({ employeeId: "emp_real", externalId: "phone_x" })
-      .mockResolvedValueOnce({ employeeId: "emp_demo", externalId: "phone_y" });
+    mockDeviceFindFirst.mockResolvedValueOnce({ employeeId: "emp_real", externalId: "phone_x" });
+    mockDeviceFindMany.mockResolvedValueOnce([{ employeeId: "emp_demo", externalId: "phone_y" }]);
 
     const result = await verifyMobileOtp({
       phone: DEMO_PHONE,

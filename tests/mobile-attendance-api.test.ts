@@ -11,6 +11,7 @@ describe("Mobile Attendance APIs", () => {
     vi.restoreAllMocks();
     vi.spyOn(prisma.publicHoliday, "findMany").mockResolvedValue([]);
     vi.spyOn(prisma.employeePatternAssignment, "findMany").mockResolvedValue([]);
+    vi.spyOn(prisma.employeeDeviceIdentity, "findFirst").mockResolvedValue({ id: "dev_active_1" } as never);
   });
 
   const validToken = createDeviceToken({
@@ -34,6 +35,17 @@ describe("Mobile Attendance APIs", () => {
       });
       const res = await getStatus(req);
       expect(res.status).toBe(401);
+    });
+
+    it("returns 401 DEVICE_REVOKED when device binding has been released", async () => {
+      vi.spyOn(prisma.employeeDeviceIdentity, "findFirst").mockResolvedValueOnce(null as never);
+      const req = new NextRequest("http://localhost:3000/api/v1/attendance/status", {
+        headers: { Authorization: `Bearer ${validToken}` },
+      });
+      const res = await getStatus(req);
+      expect(res.status).toBe(401);
+      const data = await res.json();
+      expect(data.error).toBe("DEVICE_REVOKED");
     });
 
     it("returns 200 with live status, last punch, and branch geofences", async () => {

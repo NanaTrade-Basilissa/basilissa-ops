@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AttendanceDirection } from "@prisma/client";
 import { prisma } from "@/lib/platform/prisma";
-import { verifyDeviceToken, classifyLiveFloorStatus, loadLivePatternsFor } from "@/lib/modules/attendance/server";
+import { verifyActiveDeviceSession, classifyLiveFloorStatus, loadLivePatternsFor } from "@/lib/modules/attendance/server";
 import { dateKeyInZone } from "@/lib/platform/date";
 import { DISPLAY_TIMEZONE } from "@/lib/platform/constants";
 import { rateLimit, getClientIp } from "@/lib/platform/rate-limit";
@@ -39,10 +39,14 @@ export async function GET(request: NextRequest) {
     ? authHeader.slice(7).trim()
     : request.nextUrl.searchParams.get("deviceToken");
 
-  const tokenVerification = verifyDeviceToken(bearerToken);
+  const tokenVerification = await verifyActiveDeviceSession(bearerToken);
   if (!tokenVerification.ok) {
     return NextResponse.json(
-      { ok: false, error: "UNAUTHORIZED", message: tokenVerification.message },
+      {
+        ok: false,
+        error: tokenVerification.error === "DEVICE_REVOKED" ? "DEVICE_REVOKED" : "UNAUTHORIZED",
+        message: tokenVerification.message,
+      },
       { status: 401 },
     );
   }

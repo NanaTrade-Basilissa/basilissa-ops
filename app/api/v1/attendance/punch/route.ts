@@ -4,7 +4,7 @@ import { AttendanceDirection } from "@prisma/client";
 import {
   isReviewDemoPhone,
   recordMobilePunch,
-  verifyDeviceToken,
+  verifyActiveDeviceSession,
 } from "@/lib/modules/attendance/server";
 import { rateLimit, getClientIp } from "@/lib/platform/rate-limit";
 import { scoped } from "@/lib/platform/logger";
@@ -83,12 +83,12 @@ export async function POST(request: NextRequest) {
     : null;
   const tokenToVerify = bearerToken || deviceToken;
 
-  const tokenVerification = verifyDeviceToken(tokenToVerify);
+  const tokenVerification = await verifyActiveDeviceSession(tokenToVerify);
   if (!tokenVerification.ok) {
     return NextResponse.json(
       {
         ok: false,
-        error: "UNAUTHORIZED",
+        error: tokenVerification.error === "DEVICE_REVOKED" ? "DEVICE_REVOKED" : "UNAUTHORIZED",
         message: tokenVerification.message,
       },
       { status: 401 },

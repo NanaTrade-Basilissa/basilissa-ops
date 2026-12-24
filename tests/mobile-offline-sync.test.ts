@@ -3,11 +3,13 @@ import { NextRequest } from "next/server";
 import { POST as syncPunches } from "@/lib/../app/api/v1/attendance/punch/sync/route";
 import * as attendanceServer from "@/lib/modules/attendance/server";
 import { createDeviceToken } from "@/lib/modules/attendance/server";
+import { prisma } from "@/lib/platform/prisma";
 import { GeofenceDecision } from "@prisma/client";
 
 describe("POST /api/v1/attendance/punch/sync", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(prisma.employeeDeviceIdentity, "findFirst").mockResolvedValue({ id: "dev_active_1" } as never);
   });
 
   const validToken = createDeviceToken({
@@ -24,6 +26,20 @@ describe("POST /api/v1/attendance/punch/sync", () => {
 
     const res = await syncPunches(req);
     expect(res.status).toBe(401);
+  });
+
+  it("returns 401 DEVICE_REVOKED when device binding has been released", async () => {
+    vi.spyOn(prisma.employeeDeviceIdentity, "findFirst").mockResolvedValueOnce(null as never);
+    const req = new NextRequest("http://localhost:3000/api/v1/attendance/punch/sync", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${validToken}` },
+      body: JSON.stringify({ punches: [] }),
+    });
+
+    const res = await syncPunches(req);
+    expect(res.status).toBe(401);
+    const data = await res.json();
+    expect(data.error).toBe("DEVICE_REVOKED");
   });
 
   it("returns 400 when punches array is empty", async () => {

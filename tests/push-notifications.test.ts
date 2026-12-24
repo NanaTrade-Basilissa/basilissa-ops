@@ -115,6 +115,27 @@ describe("Mobile Push Notifications", () => {
       expect(res.status).toBe(401);
     });
 
+    it("returns 401 DEVICE_REVOKED and never creates a zombie binding if the device was released", async () => {
+      vi.spyOn(prisma.employeeDeviceIdentity, "findFirst").mockResolvedValueOnce(null as never);
+      const createSpy = vi.spyOn(prisma.employeeDeviceIdentity, "create");
+
+      const req = new NextRequest("http://localhost:3000/api/v1/notifications/push-token", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${validToken}` },
+        body: JSON.stringify({
+          pushToken: "ExponentPushToken[revoked_phone_token]",
+          platform: "android",
+          deviceName: "Android Staff Device",
+        }),
+      });
+
+      const res = await registerPushToken(req);
+      expect(res.status).toBe(401);
+      const data = await res.json();
+      expect(data.error).toBe("DEVICE_REVOKED");
+      expect(createSpy).not.toHaveBeenCalled();
+    });
+
     it("updates existing device identity label with push token metadata", async () => {
       vi.spyOn(prisma.employeeDeviceIdentity, "findFirst").mockResolvedValueOnce({
         id: "identity_existing",
