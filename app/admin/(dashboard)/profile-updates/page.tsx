@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { UserCheck } from "lucide-react";
 import { prisma } from "@/lib/platform/prisma";
 import { requireAuth, can } from "@/lib/modules/identity/server";
+import { resolveStorageUrl } from "@/lib/platform/r2";
 import {
   ProfileUpdatesTable,
   type ProfileUpdateRow,
@@ -39,44 +40,49 @@ export default async function ProfileUpdatesPage() {
     },
   });
 
-  const rows: ProfileUpdateRow[] = requests.map((r) => {
-    const changes: ProfileUpdateRow["changes"] = [];
-    if (r.requestedFirstName) {
-      changes.push({
-        label: "First Name",
-        currentValue: r.employee.firstName,
-        requestedValue: r.requestedFirstName,
-      });
-    }
-    if (r.requestedLastName) {
-      changes.push({
-        label: "Last Name",
-        currentValue: r.employee.lastName,
-        requestedValue: r.requestedLastName,
-      });
-    }
-    if (r.requestedEmail !== null) {
-      changes.push({
-        label: "Email",
-        currentValue: r.employee.email ?? "",
-        requestedValue: r.requestedEmail,
-      });
-    }
-    if (r.requestedPhone) {
-      changes.push({
-        label: "Phone Number",
-        currentValue: r.employee.phone ?? "",
-        requestedValue: r.requestedPhone,
-      });
-    }
-    if (r.requestedAvatarUrl) {
-      changes.push({
-        label: "Profile Photo",
-        currentValue: r.employee.avatarUrl ?? "",
-        requestedValue: r.requestedAvatarUrl,
-        isAvatar: true,
-      });
-    }
+  const rows: ProfileUpdateRow[] = await Promise.all(
+    requests.map(async (r) => {
+      const changes: ProfileUpdateRow["changes"] = [];
+      if (r.requestedFirstName) {
+        changes.push({
+          label: "First Name",
+          currentValue: r.employee.firstName,
+          requestedValue: r.requestedFirstName,
+        });
+      }
+      if (r.requestedLastName) {
+        changes.push({
+          label: "Last Name",
+          currentValue: r.employee.lastName,
+          requestedValue: r.requestedLastName,
+        });
+      }
+      if (r.requestedEmail !== null) {
+        changes.push({
+          label: "Email",
+          currentValue: r.employee.email ?? "",
+          requestedValue: r.requestedEmail,
+        });
+      }
+      if (r.requestedPhone) {
+        changes.push({
+          label: "Phone Number",
+          currentValue: r.employee.phone ?? "",
+          requestedValue: r.requestedPhone,
+        });
+      }
+      if (r.requestedAvatarUrl) {
+        const [signedCurrent, signedRequested] = await Promise.all([
+          r.employee.avatarUrl ? resolveStorageUrl(r.employee.avatarUrl) : Promise.resolve(""),
+          resolveStorageUrl(r.requestedAvatarUrl),
+        ]);
+        changes.push({
+          label: "Profile Photo",
+          currentValue: signedCurrent,
+          requestedValue: signedRequested,
+          isAvatar: true,
+        });
+      }
     if (r.requestedBankName !== null) {
       changes.push({
         label: "Bank Name",
@@ -124,7 +130,7 @@ export default async function ProfileUpdatesPage() {
       reviewNote: r.reviewNote,
       changes,
     };
-  });
+  }));
 
   const pendingCount = rows.filter((r) => r.status === "PENDING").length;
 

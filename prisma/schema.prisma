@@ -332,6 +332,7 @@ model Branch {
   patternAssignments EmployeePatternAssignment[]
   mealPlans   MealPlan[]
   peerVouches AttendancePeerVouch[]
+  chatConversations ChatConversation[]
 
   @@index([isActive])
   @@map("branches")
@@ -420,6 +421,8 @@ model Employee {
   peerVouchesIssued      AttendancePeerVouch[] @relation("PeerVouchVoucher")
   peerVouchesRedeemed    AttendancePeerVouch[] @relation("PeerVouchRedeemer")
   profileUpdateRequests  EmployeeProfileUpdateRequest[]
+  chatMemberships        ChatMember[]
+  chatMessagesSent       ChatMessage[]
 
   @@index([status])
   @@index([masterSource])
@@ -2800,4 +2803,75 @@ model EmployeeProfileUpdateRequest {
   @@index([employeeId, status])
   @@index([status, createdAt])
   @@map("employee_profile_update_requests")
+}
+
+enum ChatConversationType {
+  CHANNEL
+  DIRECT
+}
+
+/// Slack-style staff chat channel or 1-on-1 direct message conversation.
+model ChatConversation {
+  id                    String               @id @default(cuid())
+  type                  ChatConversationType @default(CHANNEL)
+  /// Optional unique slug for system/public channels (e.g. "general", "branch-<id>").
+  slug                  String?              @unique
+  name                  String
+  description           String?
+  isPublic              Boolean              @default(true)
+  branchId              String?
+  /// Canonical sorted "empA:empB" key guaranteeing a single DM thread between any two staff.
+  directKey             String?              @unique
+  createdByEmployeeId   String?
+  lastMessageAt         DateTime?
+  lastMessagePreview    String?
+  lastMessageSenderName String?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  branch   Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@index([type, isPublic])
+  @@index([branchId])
+  @@index([lastMessageAt])
+  @@map("chat_conversations")
+}
+
+/// Membership and unread-tracking cursor (`lastReadAt`) for a staff member in a conversation.
+model ChatMember {
+  id             String   @id @default(cuid())
+  conversationId String
+  employeeId     String
+  role           String   @default("MEMBER")
+  lastReadAt     DateTime @default(now())
+  joinedAt       DateTime @default(now())
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  employee     Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, employeeId])
+  @@index([employeeId])
+  @@map("chat_members")
+}
+
+/// Individual message inside a channel or direct message thread, with optional quoted reply.
+model ChatMessage {
+  id               String    @id @default(cuid())
+  conversationId   String
+  senderEmployeeId String
+  body             String
+  replyToId        String?
+  createdAt        DateTime  @default(now())
+  deletedAt        DateTime?
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       Employee         @relation(fields: [senderEmployeeId], references: [id], onDelete: Cascade)
+  replyTo      ChatMessage?     @relation("ChatMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      ChatMessage[]    @relation("ChatMessageReplies")
+
+  @@index([conversationId, createdAt])
+  @@index([senderEmployeeId])
+  @@map("chat_messages")
 }

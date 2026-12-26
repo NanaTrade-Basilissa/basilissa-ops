@@ -67,19 +67,34 @@ export function EmployeeDetailContent({
   const profileContent = (
     <div className="space-y-6">
 
-      <div className="flex flex-wrap items-baseline gap-3">
-        <h2 className="font-heading text-2xl font-bold text-foreground">
-          {employee.firstName} {employee.lastName}
-        </h2>
-        <span className="font-mono text-sm text-muted-foreground">{employee.employeeCode}</span>
-        <Badge variant={employee.status === "ACTIVE" ? "default" : "outline"}>
-          {employee.status.toLowerCase()}
-        </Badge>
-        {employee.masterSource === "LOCAL" && (
-          <Badge variant="outline" title="Owned here until Odoo exists and adopts this record">
-            local record
-          </Badge>
+      <div className="flex flex-wrap items-center gap-4">
+        {employee.avatarUrl ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={employee.avatarUrl}
+            alt={`${employee.firstName} ${employee.lastName}`}
+            className="size-14 rounded-full border border-border object-cover shadow-xs"
+          />
+        ) : (
+          <div className="flex size-14 items-center justify-center rounded-full border border-border bg-muted text-base font-bold text-muted-foreground">
+            {(employee.firstName?.[0] ?? "").toUpperCase()}
+            {(employee.lastName?.[0] ?? "").toUpperCase()}
+          </div>
         )}
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h2 className="font-heading text-2xl font-bold text-foreground">
+            {employee.firstName} {employee.lastName}
+          </h2>
+          <span className="font-mono text-sm text-muted-foreground">{employee.employeeCode}</span>
+          <Badge variant={employee.status === "ACTIVE" ? "default" : "outline"}>
+            {employee.status.toLowerCase()}
+          </Badge>
+          {employee.masterSource === "LOCAL" && (
+            <Badge variant="outline" title="Owned here until Odoo exists and adopts this record">
+              local record
+            </Badge>
+          )}
+        </div>
       </div>
 
       <Card>

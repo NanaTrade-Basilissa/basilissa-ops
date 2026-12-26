@@ -259,7 +259,9 @@ export async function createPresignedDownloadUrl({
 export async function resolveStorageUrl(fileUrl: string, fileKey?: string | null): Promise<string> {
   let effectiveKey = fileKey;
   if (!effectiveKey && fileUrl) {
-    const match = fileUrl.match(/((?:leave-attachments|training-materials|training-thumbnails)\/[^?#]+)/);
+    const match = fileUrl.match(
+      /((?:leave-attachments|training-materials|training-thumbnails|employees\/avatars|announcements\/banners)\/[^?#]+)/,
+    );
     if (match?.[1]) {
       effectiveKey = match[1];
     }

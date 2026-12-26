@@ -37,6 +37,23 @@ export function EmployeeForm({
   const errors = state?.fieldErrors ?? {};
   const [odooJobTitles, setOdooJobTitles] = useState<string[]>([]);
   const [odooDepartments, setOdooDepartments] = useState<string[]>([]);
+  const [employeeCode, setEmployeeCode] = useState<string>(defaultValues?.employeeCode ?? "");
+
+  useEffect(() => {
+    if (defaultValues?.employeeCode) return;
+    let active = true;
+    fetch("/api/admin/employees/next-code")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.ok && typeof data.employeeCode === "string") {
+          setEmployeeCode((curr) => curr || data.employeeCode);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [defaultValues?.employeeCode]);
 
   useEffect(() => {
     let active = true;
@@ -77,12 +94,12 @@ export function EmployeeForm({
           id="employeeCode"
           name="employeeCode"
           required
-          defaultValue={defaultValues?.employeeCode}
-          placeholder="E001"
+          value={employeeCode}
+          onChange={(e) => setEmployeeCode(e.target.value)}
+          placeholder="EMP0001"
         />
         <p className="text-xs text-muted-foreground">
-          Basilissa&rsquo;s own identifier. It stays the same whatever Odoo later calls
-          this person, so it is what everything else references.
+          Auto-generated global Basilissa ID (stays the same across branch transfers).
         </p>
         {errors.employeeCode && <p className="text-xs text-destructive">{errors.employeeCode}</p>}
       </div>

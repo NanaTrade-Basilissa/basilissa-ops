@@ -4,6 +4,7 @@ import { prisma } from "@/lib/platform/prisma";
 import { verifyActiveDeviceSession } from "@/lib/modules/attendance/server";
 import { isSelfServiceProfileEnabled } from "@/lib/platform/features";
 import { normalizePhoneNumber } from "@/lib/platform/sms";
+import { resolveStorageUrl } from "@/lib/platform/r2";
 
 const profileRequestSchema = z.object({
   firstName: z.string().trim().min(1).max(80).optional(),
@@ -81,13 +82,26 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false, message: "Employee not found." }, { status: 404 });
   }
 
+  const [resolvedAvatarUrl, resolvedPendingAvatarUrl] = await Promise.all([
+    employee.avatarUrl ? resolveStorageUrl(employee.avatarUrl) : Promise.resolve(null),
+    pendingRequest?.requestedAvatarUrl
+      ? resolveStorageUrl(pendingRequest.requestedAvatarUrl)
+      : Promise.resolve(null),
+  ]);
+
   return NextResponse.json({
     ok: true,
     profile: {
       ...employee,
+      avatarUrl: resolvedAvatarUrl,
       name: `${employee.firstName} ${employee.lastName}`.trim(),
     },
-    pendingRequest,
+    pendingRequest: pendingRequest
+      ? {
+          ...pendingRequest,
+          requestedAvatarUrl: resolvedPendingAvatarUrl,
+        }
+      : null,
     latestReviewed,
   });
 }

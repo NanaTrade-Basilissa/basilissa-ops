@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { verifyActiveDeviceSession } from "@/lib/modules/attendance/server";
 import { isSelfServiceProfileEnabled } from "@/lib/platform/features";
-import { isR2Configured, uploadBufferToStorage } from "@/lib/platform/r2";
+import { isR2Configured, resolveStorageUrl, uploadBufferToStorage } from "@/lib/platform/r2";
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -69,7 +69,12 @@ export async function POST(request: NextRequest) {
         contentType: file.type,
       });
       if (storageResult) {
-        return NextResponse.json({ ok: true, publicUrl: storageResult.publicUrl });
+        const previewUrl = await resolveStorageUrl(storageResult.publicUrl, storageResult.fileKey);
+        return NextResponse.json({
+          ok: true,
+          publicUrl: storageResult.publicUrl,
+          previewUrl,
+        });
       }
     }
 

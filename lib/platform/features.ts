@@ -12,6 +12,7 @@ import { prisma } from "@/lib/platform/prisma";
 export const SYSTEM_FEATURE_FLAG_KEYS = new Set([
   "payslips",
   "self_service_profile",
+  "chat",
 ]);
 
 export interface MobileFeatureFlags {
@@ -19,6 +20,8 @@ export interface MobileFeatureFlags {
   payslips: boolean;
   /** Self-service Profile Update screen in the mobile Profile tab. */
   selfServiceProfile: boolean;
+  /** Slack-style Staff Chat (Channels & Direct Messages). */
+  chat: boolean;
   /** Dynamic map of all enabled/disabled flags keyed by slug for future mobile features. */
   flags: Record<string, boolean>;
 }
@@ -65,6 +68,10 @@ export async function isSelfServiceProfileEnabled(): Promise<boolean> {
   return isFeatureEnabled("self_service_profile");
 }
 
+export async function isChatEnabled(): Promise<boolean> {
+  return isFeatureEnabled("chat");
+}
+
 export async function getMobileFeatureFlags(): Promise<MobileFeatureFlags> {
   const flags: Record<string, boolean> = {};
   try {
@@ -85,13 +92,16 @@ export async function getMobileFeatureFlags(): Promise<MobileFeatureFlags> {
     "self_service_profile" in flags
       ? flags.self_service_profile
       : envFallbackFor("self_service_profile");
+  const chat = "chat" in flags ? flags.chat : true;
 
   flags.payslips = payslips;
   flags.self_service_profile = selfServiceProfile;
+  flags.chat = chat;
 
   return {
     payslips,
     selfServiceProfile,
+    chat,
     flags,
   };
 }

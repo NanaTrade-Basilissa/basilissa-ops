@@ -3,6 +3,7 @@ import type { Prisma, EmploymentStatus } from "@prisma/client";
 import { prisma } from "@/lib/platform/prisma";
 import type { BranchScope } from "@/lib/modules/identity/authorization";
 import { deviceNameFromLabel } from "@/lib/platform/push";
+import { resolveStorageUrl } from "@/lib/platform/r2";
 
 export type EmployeeListFilters = {
   branchId?: string;
@@ -164,6 +165,7 @@ export async function getEmployee(employeeId: string, scope: BranchScope) {
       jobTitle: true,
       department: true,
       status: true,
+      avatarUrl: true,
       lastMobileLoginAt: true,
       hireDate: true,
       terminationDate: true,
@@ -197,8 +199,13 @@ export async function getEmployee(employeeId: string, scope: BranchScope) {
 
   // The stored label can hold a push token. Hand the page a display name only:
   // the page, and the browser it renders into, never see the token.
+  const signedAvatarUrl = employee.avatarUrl
+    ? await resolveStorageUrl(employee.avatarUrl)
+    : null;
+
   return {
     ...employee,
+    avatarUrl: signedAvatarUrl,
     deviceIdentities: employee.deviceIdentities.map((identity) => ({
       ...identity,
       label: deviceNameFromLabel(identity.label),
