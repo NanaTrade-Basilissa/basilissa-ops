@@ -111,10 +111,10 @@ export async function ensureDefaultChannelsForEmployee(employeeId: string) {
         slug: branchSlug,
         name: channelName,
         description: `${assignment.branch.name} · Branch team channel`,
-        isPublic: true,
+        isPublic: false,
         branchId: assignment.branch.id,
       },
-      update: {},
+      update: { isPublic: false },
       select: { id: true },
     });
 
@@ -264,7 +264,7 @@ export async function listChatDirectory(employeeId: string) {
       select: { conversationId: true },
     }),
     prisma.chatConversation.findMany({
-      where: { type: "CHANNEL", isPublic: true },
+      where: { type: "CHANNEL", isPublic: true, branchId: null },
       orderBy: [{ name: "asc" }],
       include: { _count: { select: { members: true } } },
     }),
